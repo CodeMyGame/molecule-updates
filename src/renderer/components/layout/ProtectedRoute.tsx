@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/auth.store';
 import { useLicenseStore } from '../../stores/license.store';
 import { useCountryStore } from '../../stores/country.store';
@@ -13,6 +13,19 @@ import { useTourStore } from '../../stores/tour.store';
 import { ipc } from '../../lib/ipc';
 
 const HARD_LOCKOUT_STATES = ['unlicensed', 'invalid', 'expired_hard'];
+
+const SIDEBAR_ROUTE_ORDER: Record<string, number> = {
+  '/billing': 0,
+  '/tables': 1,
+  '/kitchen': 2,
+  '/menu': 3,
+  '/qr-menu': 4,
+  '/inventory': 5,
+  '/customers': 6,
+  '/staff': 7,
+  '/reports': 8,
+  '/settings': 9,
+};
 
 const ProtectedRoute: React.FC = () => {
   const { isAuthenticated } = useAuthStore();
@@ -54,6 +67,27 @@ const ProtectedRoute: React.FC = () => {
     fetchLicense();
   }, []);
 
+  const location = useLocation();
+  const prevPathRef = useRef<string | null>(null);
+  const [transitionClass, setTransitionClass] = useState<string>('');
+
+  useLayoutEffect(() => {
+    const prevPath = prevPathRef.current;
+    prevPathRef.current = location.pathname;
+    if (prevPath === null || prevPath === location.pathname) {
+      return;
+    }
+
+    const prevIndex = SIDEBAR_ROUTE_ORDER[prevPath];
+    const nextIndex = SIDEBAR_ROUTE_ORDER[location.pathname];
+
+    if (prevIndex !== undefined && nextIndex !== undefined) {
+      setTransitionClass(nextIndex > prevIndex ? 'page-enter-down' : 'page-enter-up');
+    } else {
+      setTransitionClass('page-enter-fade');
+    }
+  }, [location.pathname]);
+
   // Still fetching license status on first load — show nothing to avoid flash
   if (isLoading || status === null) {
     return (
@@ -85,8 +119,25 @@ const ProtectedRoute: React.FC = () => {
           <LicenseExpiryBanner status={status} />
         )}
         <Header />
-        <main className="flex-1 overflow-hidden bg-gray-100">
-          <Outlet />
+        <main className="flex-1 overflow-hidden bg-gray-100 relative">
+          <div
+            key={location.pathname}
+            className={`h-full w-full ${transitionClass}`}
+            onAnimationEnd={(e) => {
+              if (e.target !== e.currentTarget) return;
+              setTransitionClass('');
+            }}
+          >
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center h-full">
+                  <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
+          </div>
         </main>
       </div>
     </div>

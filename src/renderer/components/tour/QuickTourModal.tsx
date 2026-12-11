@@ -262,7 +262,7 @@ export const QuickTourModal: React.FC = () => {
 
       {/* Floating Tooltip Card */}
       <div
-        className="fixed z-[100000] w-[340px] max-w-[92vw] bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200/90 dark:border-gray-700 overflow-hidden flex flex-col transition-all duration-300 ease-out animate-in fade-in zoom-in-95"
+        className="fixed z-[100000] w-[340px] max-w-[92vw] bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200/90 dark:border-gray-700 overflow-hidden flex flex-col transition-all duration-300 ease-out animate-slide-up"
         style={{
           top: tooltipTop,
           left: tooltipLeft,

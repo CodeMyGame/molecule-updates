@@ -281,6 +281,8 @@ export function registerAllHandlers(): void {
   handle(TABLES.forceDelete, (id: number) => tableRepo.forceDeleteTable(id));
   handle(TABLES.updateStatus, (id: number, status) => tableRepo.updateStatus(id, status));
   handle(TABLES.togglePin, (id: number) => tableRepo.togglePin(id));
+  handle(TABLES.reorder, (orderedIds: number[]) => tableRepo.reorderTables(orderedIds));
+  handle(TABLES.resetOrder, (floorId: number) => tableRepo.resetTableOrder(floorId));
   handle(TABLES.getFloors, () => tableRepo.getFloors());
   handle(TABLES.createFloor, (name: string) => tableRepo.createFloor(name));
   handle(TABLES.updateFloor, (id: number, name: string) => tableRepo.updateFloor(id, name));

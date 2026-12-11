@@ -77,6 +77,8 @@ export const TABLES = {
   forceDelete: 'tables:forceDelete',
   updateStatus: 'tables:updateStatus',
   togglePin: 'tables:togglePin',
+  reorder: 'tables:reorder',
+  resetOrder: 'tables:resetOrder',
   getFloors: 'tables:getFloors',
   createFloor: 'tables:createFloor',
   updateFloor: 'tables:updateFloor',

@@ -74,6 +74,7 @@ export function getItems(categoryId?: number): (MenuItem & { categoryName: strin
   let sql = `
     SELECT mi.id, mi.name, mi.short_code, mi.category_id, mi.base_price, mi.tax_rate,
            mi.is_veg, mi.is_available, mi.image_path, mi.sort_order, mi.station, mi.is_pinned,
+           mi.stock_quantity, mi.low_stock_threshold,
            mc.name AS category_name,
            (SELECT COUNT(*) FROM item_variations WHERE menu_item_id = mi.id) > 0 AS has_variations,
            (SELECT COUNT(*) FROM menu_item_addon_groups WHERE menu_item_id = mi.id) > 0 AS has_addons
@@ -100,7 +101,8 @@ export function getItemById(id: number): (MenuItem & { variations: ItemVariation
   const db = getDb();
   const row = db.prepare(`
     SELECT id, name, short_code, category_id, base_price, tax_rate,
-           is_veg, is_available, image_path, sort_order, station
+           is_veg, is_available, image_path, sort_order, station,
+           stock_quantity, low_stock_threshold
     FROM menu_items WHERE id = ?
   `).get(id) as any;
 
@@ -115,9 +117,18 @@ export function getItemById(id: number): (MenuItem & { variations: ItemVariation
 
 export function createItem(data: CreateMenuItemDTO): MenuItem {
   const db = getDb();
+  const stockQty = data.stockQuantity !== undefined && data.stockQuantity !== null
+    ? Math.max(0, Math.floor(Number(data.stockQuantity) || 0))
+    : null;
+  const lowThreshold = data.lowStockThreshold !== undefined && data.lowStockThreshold !== null
+    ? Math.max(0, Math.floor(Number(data.lowStockThreshold) || 0))
+    : 5;
+  if (stockQty !== null && stockQty <= lowThreshold) {
+    throw new Error('Stock quantity must be greater than low stock threshold');
+  }
   const result = db.prepare(`
-    INSERT INTO menu_items (name, short_code, category_id, base_price, tax_rate, is_veg, is_available, image_path, sort_order, station)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO menu_items (name, short_code, category_id, base_price, tax_rate, is_veg, is_available, image_path, sort_order, station, stock_quantity, low_stock_threshold)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     data.name,
     data.shortCode,
@@ -129,6 +140,8 @@ export function createItem(data: CreateMenuItemDTO): MenuItem {
     data.imagePath ?? null,
     data.sortOrder ?? 0,
     data.station ?? null,
+    stockQty,
+    lowThreshold,
   );
   return mapItem(db.prepare('SELECT * FROM menu_items WHERE id = ?').get(result.lastInsertRowid as number) as any);
 }
@@ -148,6 +161,32 @@ export function updateItem(id: number, data: Omit<UpdateMenuItemDTO, 'id'>): Men
   if (data.imagePath !== undefined) { fields.push('image_path = ?'); values.push(data.imagePath); }
   if (data.sortOrder !== undefined) { fields.push('sort_order = ?'); values.push(data.sortOrder); }
   if (data.station !== undefined) { fields.push('station = ?'); values.push(data.station || null); }
+  if (data.stockQuantity !== undefined || data.lowStockThreshold !== undefined) {
+    const existing = db.prepare('SELECT stock_quantity, low_stock_threshold FROM menu_items WHERE id = ?').get(id) as
+      | { stock_quantity: number | null; low_stock_threshold: number }
+      | undefined;
+    const effectiveStock = data.stockQuantity !== undefined
+      ? (data.stockQuantity === null ? null : Math.max(0, Math.floor(Number(data.stockQuantity) || 0)))
+      : (existing?.stock_quantity ?? null);
+    const effectiveThreshold = data.lowStockThreshold !== undefined
+      ? Math.max(0, Math.floor(Number(data.lowStockThreshold) || 0))
+      : (existing?.low_stock_threshold ?? 5);
+    if (effectiveStock !== null && effectiveStock <= effectiveThreshold) {
+      throw new Error('Stock quantity must be greater than low stock threshold');
+    }
+  }
+  if (data.stockQuantity !== undefined) {
+    const stockQty = data.stockQuantity === null
+      ? null
+      : Math.max(0, Math.floor(Number(data.stockQuantity) || 0));
+    fields.push('stock_quantity = ?');
+    values.push(stockQty);
+  }
+  if (data.lowStockThreshold !== undefined) {
+    const lowThreshold = Math.max(0, Math.floor(Number(data.lowStockThreshold) || 0));
+    fields.push('low_stock_threshold = ?');
+    values.push(lowThreshold);
+  }
 
   if (fields.length === 0) return mapItem(db.prepare('SELECT * FROM menu_items WHERE id = ?').get(id) as any);
 
@@ -582,6 +621,8 @@ function mapItem(row: any): MenuItem {
     sortOrder: row.sort_order,
     station: row.station ?? undefined,
     isPinned: !!row.is_pinned,
+    stockQuantity: row.stock_quantity !== null && row.stock_quantity !== undefined ? Number(row.stock_quantity) : null,
+    lowStockThreshold: row.low_stock_threshold !== null && row.low_stock_threshold !== undefined ? Number(row.low_stock_threshold) : 5,
   };
 }
 
@@ -647,8 +688,8 @@ export function replaceMenu(data: { categories: any[]; items: any[]; addonGroups
     
     // 5. Insert new items and variations
     const insertItem = db.prepare(`
-      INSERT INTO menu_items (id, name, short_code, category_id, base_price, tax_rate, is_veg, is_available, sort_order, image_path, station)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO menu_items (id, name, short_code, category_id, base_price, tax_rate, is_veg, is_available, sort_order, image_path, station, stock_quantity, low_stock_threshold)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     
     const insertVariation = db.prepare(`
@@ -661,6 +702,10 @@ export function replaceMenu(data: { categories: any[]; items: any[]; addonGroups
       const getNextVarId = () => nextVarId++;
       
       for (const item of data.items) {
+        const rawStock = item.stockQuantity ?? item.stock_quantity;
+        const stockQty = rawStock !== undefined && rawStock !== null ? Math.max(0, Math.floor(Number(rawStock) || 0)) : null;
+        const rawThreshold = item.lowStockThreshold ?? item.low_stock_threshold;
+        const lowThreshold = rawThreshold !== undefined && rawThreshold !== null ? Math.max(0, Math.floor(Number(rawThreshold) || 0)) : 5;
         insertItem.run(
           item.id,
           item.name,
@@ -672,7 +717,9 @@ export function replaceMenu(data: { categories: any[]; items: any[]; addonGroups
           item.isAvailable !== false && item.is_available !== 0 ? 1 : 0,
           item.sortOrder ?? item.sort_order ?? 0,
           item.imagePath ?? item.image_path ?? null,
-          item.station ?? null
+          item.station ?? null,
+          stockQty,
+          lowThreshold
         );
         
         if (Array.isArray(item.variations)) {

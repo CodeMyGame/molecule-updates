@@ -19,6 +19,8 @@ export interface MenuItem {
   sortOrder: number;
   station?: string;
   isPinned?: boolean;
+  stockQuantity?: number | null;
+  lowStockThreshold?: number;
 }
 
 export interface ItemVariation {
@@ -71,6 +73,8 @@ export interface CreateMenuItemDTO {
   imagePath?: string;
   sortOrder?: number;
   station?: string;
+  stockQuantity?: number | null;
+  lowStockThreshold?: number;
 }
 
 export interface UpdateMenuItemDTO {
@@ -85,4 +89,6 @@ export interface UpdateMenuItemDTO {
   imagePath?: string;
   sortOrder?: number;
   station?: string;
+  stockQuantity?: number | null;
+  lowStockThreshold?: number;
 }

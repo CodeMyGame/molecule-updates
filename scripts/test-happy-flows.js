@@ -822,6 +822,42 @@ suite('4. Floor Plan & Table Layout Management', () => {
     assertEqual(sorted[4].name, 'T10');
     assertEqual(sorted[5].name, 'T20');
   });
+
+  test('TBL-07 Pinned tables always take precedence over custom sortOrder', () => {
+    function compareTables(a, b) {
+      if (!!a.isPinned !== !!b.isPinned) {
+        return (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
+      }
+      const aHasOrder = typeof a.sortOrder === 'number';
+      const bHasOrder = typeof b.sortOrder === 'number';
+      if (aHasOrder && bHasOrder && a.sortOrder !== b.sortOrder) {
+        return a.sortOrder - b.sortOrder;
+      }
+      if (aHasOrder !== bHasOrder) {
+        return aHasOrder ? -1 : 1;
+      }
+      return (a.name || '').localeCompare(b.name || '', undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+    }
+
+    const customList = [
+      { id: 1, name: 'T1', isPinned: false, sortOrder: 0 },
+      { id: 2, name: 'T5', isPinned: true, sortOrder: 10 },
+      { id: 3, name: 'T3', isPinned: true, sortOrder: 2 },
+      { id: 4, name: 'T2', isPinned: false, sortOrder: 1 },
+      { id: 5, name: 'T4', isPinned: false, sortOrder: null },
+    ];
+    const sorted = [...customList].sort(compareTables);
+    assertEqual(sorted[0].name, 'T3');
+    assertEqual(sorted[0].isPinned, true);
+    assertEqual(sorted[1].name, 'T5');
+    assertEqual(sorted[1].isPinned, true);
+    assertEqual(sorted[2].name, 'T1');
+    assertEqual(sorted[3].name, 'T2');
+    assertEqual(sorted[4].name, 'T4');
+  });
 });
 
 // -------------------------------------------------------------

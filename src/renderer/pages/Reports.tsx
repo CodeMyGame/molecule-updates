@@ -39,7 +39,7 @@ import { useReports, type DatePreset } from '../hooks/useReports';
 import { useTaxTerminology } from '../hooks/useTaxTerminology';
 import { useLocaleCurrencyIcon } from '../hooks/useLocaleCurrencyIcon';
 import { currencySymbolForLanguage } from '../lib/currencyLocale';
-import { MASTER_PASSWORD } from '../lib/constants';
+import { fetchDeleteOrderPassword } from '../lib/masterPassword';
 
 const DailySalesChart = React.lazy(() => import('../components/reports/ReportCharts').then((m) => ({ default: m.DailySalesChart })));
 const TopItemsBarChart = React.lazy(() => import('../components/reports/ReportCharts').then((m) => ({ default: m.TopItemsBarChart })));
@@ -349,7 +349,8 @@ const Reports: React.FC = () => {
 
   const confirmDeleteOrder = async () => {
     if (!deleteModal) return;
-    if (deletePassword !== MASTER_PASSWORD) {
+    const activePassword = await fetchDeleteOrderPassword();
+    if (deletePassword.trim() !== activePassword) {
       toast.error(t('reports.incorrectPassword'));
       return;
     }
@@ -2250,48 +2251,46 @@ const Reports: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col bg-gray-50">
-      {/* Header */}
-      <div className="flex-shrink-0 bg-white border-b border-gray-200 px-4 py-2.5">
-        <div className="flex items-center justify-between mb-2">
-          <h1 className="text-sm font-bold text-gray-900">{t('nav.reports')}</h1>
-          <Button variant="secondary" size="sm" icon={<Printer size={13} />} onClick={handlePrint}>
+      {/* Header / Date range filter */}
+      <div className="flex-shrink-0 bg-white border-b border-gray-200 px-4 py-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Calendar size={13} className="text-gray-400" />
+            {DATE_PRESETS.map((p) => (
+              <button
+                key={p.key}
+                onClick={() => reports.setDatePreset(p.key)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  reports.datePreset === p.key
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                {getDatePresetLabel(p.key)}
+              </button>
+            ))}
+            {reports.datePreset === 'custom' && (
+              <div className="flex items-center gap-1.5 ml-1">
+                <input
+                  type="date"
+                  value={reports.dateRange.startDate}
+                  onChange={(e) => reports.setDateRange({ ...reports.dateRange, startDate: e.target.value })}
+                  className="px-2 py-1 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
+                />
+                <span className="text-gray-400 text-xs">{t('reports.to')}</span>
+                <input
+                  type="date"
+                  value={reports.dateRange.endDate}
+                  onChange={(e) => reports.setDateRange({ ...reports.dateRange, endDate: e.target.value })}
+                  className="px-2 py-1 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
+                />
+              </div>
+            )}
+          </div>
+
+          <Button variant="secondary" size="sm" icon={<Printer size={13} />} onClick={handlePrint} className="ml-auto flex-shrink-0">
             {t('reports.print')}
           </Button>
-        </div>
-
-        {/* Date range filter */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <Calendar size={13} className="text-gray-400" />
-          {DATE_PRESETS.map((p) => (
-            <button
-              key={p.key}
-              onClick={() => reports.setDatePreset(p.key)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                reports.datePreset === p.key
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              {getDatePresetLabel(p.key)}
-            </button>
-          ))}
-          {reports.datePreset === 'custom' && (
-            <div className="flex items-center gap-1.5 ml-1">
-              <input
-                type="date"
-                value={reports.dateRange.startDate}
-                onChange={(e) => reports.setDateRange({ ...reports.dateRange, startDate: e.target.value })}
-                className="px-2 py-1 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
-              />
-              <span className="text-gray-400 text-xs">{t('reports.to')}</span>
-              <input
-                type="date"
-                value={reports.dateRange.endDate}
-                onChange={(e) => reports.setDateRange({ ...reports.dateRange, endDate: e.target.value })}
-                className="px-2 py-1 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
-              />
-            </div>
-          )}
         </div>
       </div>
 
@@ -2381,8 +2380,8 @@ const Reports: React.FC = () => {
 
       {/* Delete password modal */}
       {deleteModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setDeleteModal(null)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setDeleteModal(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-1">{t('reports.deleteLabel', { label: deleteModal.label })}</h3>
             <p className="text-xs text-gray-500 mb-4">{t('reports.deletePasswordPrompt')}</p>
             <input
@@ -2414,8 +2413,8 @@ const Reports: React.FC = () => {
 
       {/* Complete order modal */}
       {completeOrder && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setCompleteOrder(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 w-96 p-6 space-y-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setCompleteOrder(null)}>
+          <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 w-96 p-6 space-y-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <div>
               <h3 className="text-lg font-bold text-gray-900">
                 Complete Order

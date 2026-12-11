@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Receipt,
   LayoutGrid,
@@ -82,6 +82,35 @@ const Sidebar: React.FC = () => {
   const { sidebarCollapsed, toggleSidebar } = useUIStore();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navRef = useRef<HTMLElement | null>(null);
+  const [activePill, setActivePill] = useState<{ top: number; height: number } | null>(null);
+
+  const measureActivePill = useCallback(() => {
+    const navEl = navRef.current;
+    if (!navEl) return;
+    const activeEl = navEl.querySelector(`[data-nav-path="${location.pathname}"]`) as HTMLElement | null;
+    if (!activeEl) {
+      setActivePill(null);
+      return;
+    }
+    const navRect = navEl.getBoundingClientRect();
+    const elRect = activeEl.getBoundingClientRect();
+    setActivePill({
+      top: elRect.top - navRect.top + navEl.scrollTop,
+      height: elRect.height,
+    });
+  }, [location.pathname]);
+
+  useLayoutEffect(() => {
+    measureActivePill();
+    const timer = window.setTimeout(measureActivePill, 210);
+    window.addEventListener('resize', measureActivePill);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', measureActivePill);
+    };
+  }, [measureActivePill, sidebarCollapsed]);
 
   const getGroupLabel = (groupKey: string): string => {
     switch (groupKey) {
@@ -142,7 +171,7 @@ const Sidebar: React.FC = () => {
 
   return (
     <aside
-      className={`pos-sidebar transition-all duration-200 z-30 relative select-none ${
+      className={`pos-sidebar transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden z-30 relative select-none ${
         sidebarCollapsed ? 'w-14' : 'w-36'
       }`}
     >
@@ -164,7 +193,7 @@ const Sidebar: React.FC = () => {
               <div className="w-5 h-5 rounded-md bg-blue-600 flex items-center justify-center text-white font-black text-[10px] shrink-0 shadow-xs">
                 M
               </div>
-              <span className="text-xs font-bold text-white tracking-tight truncate">
+              <span className="text-xs font-bold text-white tracking-tight truncate whitespace-nowrap sidebar-label-enter">
                 Molecule
               </span>
             </div>
@@ -182,11 +211,22 @@ const Sidebar: React.FC = () => {
       </div>
 
       {/* Navigation */}
-      <nav data-tour="sidebar-nav" className="flex-1 py-1 overflow-y-auto no-scrollbar">
+      <nav ref={navRef} data-tour="sidebar-nav" className="relative flex-1 py-1 overflow-y-auto no-scrollbar">
+        {activePill && (
+          <div
+            aria-hidden="true"
+            className={`sidebar-active-pill pointer-events-none absolute bg-blue-600 shadow-xs transition-[top,height,left,right,border-radius] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] z-0 ${
+              sidebarCollapsed
+                ? 'w-9 left-1/2 -translate-x-1/2 rounded-xl'
+                : 'left-1.5 right-1.5 rounded-lg'
+            }`}
+            style={{ top: activePill.top, height: activePill.height }}
+          />
+        )}
         {NAV_GROUPS.map((group, groupIdx) => (
           <div key={group.groupKey} className="mb-1.5">
             {!sidebarCollapsed && (
-              <div className="px-2.5 pt-1.5 pb-0.5 text-[9px] font-semibold text-gray-400 uppercase tracking-wider truncate">
+              <div className="px-2.5 pt-1.5 pb-0.5 text-[9px] font-semibold text-gray-400 uppercase tracking-wider truncate whitespace-nowrap sidebar-label-enter">
                 {getGroupLabel(group.groupKey)}
               </div>
             )}
@@ -199,11 +239,12 @@ const Sidebar: React.FC = () => {
                   <Tooltip key={item.path} text={t(`nav.${item.key}`)} position="right" className="w-full block">
                     <NavLink
                       to={item.path}
+                      data-nav-path={item.path}
                       title={t(`nav.${item.key}`)}
                       className={({ isActive }) =>
-                        `flex items-center justify-center w-9 h-9 mx-auto rounded-xl transition-all duration-150 ${
+                        `relative z-10 flex items-center justify-center w-9 h-9 mx-auto rounded-xl transition-colors duration-150 ${
                           isActive
-                            ? 'bg-blue-600 text-white shadow-xs'
+                            ? `${activePill ? 'bg-transparent' : 'bg-blue-600 shadow-xs'} text-white`
                             : 'text-gray-400 hover:bg-gray-800/80 hover:text-white'
                         }`
                       }
@@ -217,10 +258,11 @@ const Sidebar: React.FC = () => {
                   <NavLink
                     key={item.path}
                     to={item.path}
+                    data-nav-path={item.path}
                     className={({ isActive }) =>
-                      `flex items-center gap-2 px-2.5 py-1.5 mx-1.5 rounded-lg transition-all duration-150 min-h-[32px] ${
+                      `relative z-10 flex items-center gap-2 px-2.5 py-1.5 mx-1.5 rounded-lg transition-colors duration-150 min-h-[32px] ${
                         isActive
-                          ? 'bg-blue-600 text-white font-medium shadow-xs'
+                          ? `${activePill ? 'bg-transparent' : 'bg-blue-600 shadow-xs'} text-white font-medium`
                           : 'text-gray-300 hover:bg-gray-800/80 hover:text-white'
                       }`
                     }
@@ -228,7 +270,7 @@ const Sidebar: React.FC = () => {
                     <span className="w-4 h-4 flex items-center justify-center shrink-0">
                       {item.icon}
                     </span>
-                    <span className="text-xs tracking-tight truncate">{t(`nav.${item.key}`)}</span>
+                    <span className="text-xs tracking-tight truncate whitespace-nowrap sidebar-label-enter">{t(`nav.${item.key}`)}</span>
                   </NavLink>
                 )
               ))}
@@ -333,8 +375,8 @@ const Sidebar: React.FC = () => {
       </div>
       {/* Logout confirmation modal */}
       {logoutModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-xs" onClick={() => setLogoutModal(null)}>
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 w-[340px] overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setLogoutModal(null)}>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 w-[340px] overflow-hidden animate-slide-up" onClick={(e) => e.stopPropagation()}>
             {/* Header */}
             <div className="bg-gray-50 dark:bg-gray-900 px-6 pt-5 pb-4 text-center border-b border-gray-100 dark:border-gray-700">
               <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-950/60 flex items-center justify-center mx-auto mb-3">

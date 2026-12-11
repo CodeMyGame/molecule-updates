@@ -35,6 +35,7 @@ import { useTranslation } from 'react-i18next';
 import { useMenuTranslations } from '../../hooks/useMenuTranslations';
 import { useTaxTerminology } from '../../hooks/useTaxTerminology';
 import { getTaxRegionForLanguage } from '../../lib/taxLocalePresets';
+import { getUnsentQtyForMenuItem, hasLimitedStock } from '../../lib/menuStock';
 
 // Clean perforated receipt tear divider with dashed line between KOT batches
 const KotReceiptSeparator: React.FC<{
@@ -98,6 +99,7 @@ const PRESET_COOKING_INSTRUCTIONS = [
 interface CartPanelProps {
   currentTableName?: string;
   tables?: any[];
+  menuItems?: { id: number; stockQuantity?: number | null }[];
   onHoldOrder: () => void;
   onUnholdOrder?: () => void;
   onKot: () => void;
@@ -114,6 +116,7 @@ interface CartPanelProps {
 const CartPanel: React.FC<CartPanelProps> = ({
   currentTableName,
   tables,
+  menuItems,
   onHoldOrder,
   onUnholdOrder,
   onKot,
@@ -528,6 +531,31 @@ const CartPanel: React.FC<CartPanelProps> = ({
     }
   }
 
+  const orderScopeKey = `${orderType}:${currentTableName ?? ''}:${currentOrderId ?? 'new'}`;
+  const prevOrderScopeRef = useRef<string>(orderScopeKey);
+  const prevQtyMapRef = useRef<Map<string, number>>(new Map());
+  const prevGrandTotalRef = useRef<number>(grandTotal);
+  const totalItemsQty = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const prevItemCountRef = useRef<number>(totalItemsQty);
+  const isSameScope = prevOrderScopeRef.current === orderScopeKey;
+  const isGrandTotalChanged = isSameScope && prevGrandTotalRef.current !== grandTotal;
+  const isItemCountChanged = isSameScope && prevItemCountRef.current !== totalItemsQty;
+
+  const activeCartRows = showKotSeparators
+    ? sortedBatches.flatMap((b) => b.groups.map((g) => ({ key: `${b.id}:${g.key}`, qty: g.totalQuantity })))
+    : collapsedGroups.map((g) => ({ key: `flat:${g.key}`, qty: g.totalQuantity }));
+
+  useEffect(() => {
+    prevOrderScopeRef.current = orderScopeKey;
+    prevGrandTotalRef.current = grandTotal;
+    prevItemCountRef.current = totalItemsQty;
+    const nextMap = new Map<string, number>();
+    for (const row of activeCartRows) {
+      nextMap.set(row.key, row.qty);
+    }
+    prevQtyMapRef.current = nextMap;
+  });
+
   const handleOpenNotes = useCallback((indices: number[], itemName: string, variationName?: string, currentNotes?: string) => {
     setEditingItemNote({ indices, itemName, variationName });
     setNoteText(currentNotes ?? '');
@@ -633,14 +661,45 @@ const CartPanel: React.FC<CartPanelProps> = ({
     }
   }, [cart, getName, handleRemove, incrementQuantity]);
 
+  const canIncrementMenuItem = useCallback((menuItemId: number, fallbackStock?: number | null, itemName?: string): boolean => {
+    if (!menuItemId) return true;
+    const liveItem = menuItems?.find((m) => m.id === menuItemId);
+    const effectiveStock = liveItem !== undefined ? liveItem.stockQuantity : fallbackStock;
+    if (!hasLimitedStock({ stockQuantity: effectiveStock })) return true;
+
+    const liveState = useBillingStore.getState();
+    const unsentQty = getUnsentQtyForMenuItem(
+      liveState.cart,
+      liveState.syncedItemCount,
+      liveState.syncedQuantities,
+      menuItemId
+    );
+    const stockLeft = Number(effectiveStock ?? 0);
+    if (unsentQty >= stockLeft) {
+      toast.error(
+        t('menu.stockLimitReached', {
+          name: itemName ?? '',
+          count: stockLeft,
+          defaultValue: 'Only {{count}} left in stock for {{name}}',
+        })
+      );
+      return false;
+    }
+    return true;
+  }, [menuItems, t]);
+
   const handleGroupIncrement = useCallback((group: CartGroup) => {
     const now = Date.now();
     if (now - lastClickTimeRef.current < 40) return;
     lastClickTimeRef.current = now;
 
+    const rep = group.representative;
+    if (!canIncrementMenuItem(rep.menuItem.id, rep.menuItem.stockQuantity, getName(rep.menuItem))) {
+      return;
+    }
+
     if (group.isSynced) {
       // Sent KOT item: queue +1 in the new pending batch for the next KOT
-      const rep = group.representative;
       const addonsTotal = (rep.addons ?? []).reduce((sum, a) => sum + (a.price ?? 0), 0);
       const normalizedBasePrice = (rep.unitPrice && rep.addons.length > 0 && rep.menuItem.basePrice >= rep.unitPrice)
         ? Math.max(0, rep.unitPrice - addonsTotal)
@@ -653,7 +712,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
     // Pending item: increment directly
     const targetIdx = group.indices[group.indices.length - 1];
     incrementQuantity(targetIdx, 1);
-  }, [addToCart, incrementQuantity, t]);
+  }, [addToCart, incrementQuantity, canIncrementMenuItem, getName, t]);
 
   const handleGroupRemove = useCallback(async (group: CartGroup) => {
     if (group.isSynced) {
@@ -721,6 +780,14 @@ const CartPanel: React.FC<CartPanelProps> = ({
                 )}
               </>
             )}
+            <span
+              key={isItemCountChanged ? `${orderScopeKey}-cnt-${totalItemsQty}` : undefined}
+              className={`ml-2 inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 align-middle ${
+                isItemCountChanged ? 'cart-qty-pop' : ''
+              }`}
+            >
+              {t('tables.itemsCount', { count: totalItemsQty, defaultValue: `${totalItemsQty} items` })}
+            </span>
           </h2>
           <div className="flex items-center gap-1.5">
             {Boolean(currentOrderId && onRefresh) && (
@@ -836,6 +903,14 @@ const CartPanel: React.FC<CartPanelProps> = ({
                 )}
               </>
             )}
+            <span
+              key={isItemCountChanged ? `${orderScopeKey}-cnt-${totalItemsQty}` : undefined}
+              className={`ml-2 inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 align-middle ${
+                isItemCountChanged ? 'cart-qty-pop' : ''
+              }`}
+            >
+              {t('tables.itemsCount', { count: totalItemsQty, defaultValue: `${totalItemsQty} items` })}
+            </span>
           </h2>
           <div className="flex items-center gap-1.5">
             {/* Refresh Order Button */}
@@ -869,7 +944,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                 {showOrderMenu && (
                   <>
                     <div className="fixed inset-0 z-[9990]" onClick={() => setShowOrderMenu(false)} />
-                    <div className="absolute right-0 top-full mt-1 z-[9991] bg-white rounded-xl shadow-xl border border-gray-200 py-1 min-w-[160px] animate-in fade-in zoom-in-95 duration-100">
+                    <div className="absolute right-0 top-full mt-1 z-[9991] bg-white rounded-xl shadow-xl border border-gray-200 py-1 min-w-[160px] context-menu-enter">
                       {onTransferOrder && (
                         <button
                           type="button"
@@ -940,7 +1015,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
 
             {/* Hover popover / tooltip listing transferred items */}
             {showTransferTooltip && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-gray-900/95 backdrop-blur-xs text-white p-3 rounded-xl shadow-2xl border border-gray-700 animate-in fade-in zoom-in-95 duration-100">
+              <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-gray-900/95 backdrop-blur-xs text-white p-3 rounded-xl shadow-2xl border border-gray-700 context-menu-enter">
                 <div className="font-semibold text-amber-300 pb-1 mb-2 border-b border-gray-700/80 flex items-center justify-between text-[11px]">
                   <span className="flex items-center gap-1.5">
                     <ArrowRightLeft size={12} className="text-amber-400" />
@@ -1105,6 +1180,10 @@ const CartPanel: React.FC<CartPanelProps> = ({
                         const totalAmt = group.totalAmount;
 
                         const isTransferredIn = Boolean(item.sourceTableName && item.sourceTableName !== currentTableName);
+                        const rowKey = `${batch.id}:${group.key}`;
+                        const prevQty = isSameScope ? prevQtyMapRef.current.get(rowKey) : undefined;
+                        const isNewlyAdded = isSameScope && prevQty === undefined;
+                        const isQtyChanged = isSameScope && prevQty !== undefined && prevQty !== totalQty;
                         return (
                           <div
                             key={group.key}
@@ -1114,6 +1193,8 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                 : undefined
                             }
                             className={`px-2.5 py-1.5 group hover:bg-gray-50/50 transition-colors ${
+                              isNewlyAdded ? 'cart-row-enter' : ''
+                            } ${
                               isTransferredIn
                                 ? "bg-blue-50/40 border-l-[3px] !border-l-blue-500 pl-2"
                                 : ""
@@ -1174,7 +1255,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                     >
                                       <button
                                         onClick={() => handleGroupDecrement(group)}
-                                        className={`p-0.5 rounded-l-lg transition-colors ${
+                                        className={`p-1 rounded-l-lg transition-all active:scale-90 ${
                                           group.isSynced
                                             ? 'text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40'
                                             : 'text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
@@ -1183,7 +1264,12 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                         <Minus size={11} />
                                       </button>
                                     </Tooltip>
-                                    <span className="px-2 text-[11px] font-medium text-gray-900 dark:text-gray-100 min-w-[22px] text-center">
+                                    <span
+                                      key={isQtyChanged ? `${rowKey}-q-${totalQty}` : undefined}
+                                      className={`px-2 text-[11px] font-medium text-gray-900 dark:text-gray-100 min-w-[22px] text-center ${
+                                        isQtyChanged ? 'cart-qty-pop' : ''
+                                      }`}
+                                    >
                                       {totalQty}
                                     </span>
                                     <Tooltip
@@ -1193,7 +1279,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                     >
                                       <button
                                         onClick={() => handleGroupIncrement(group)}
-                                        className="p-0.5 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-r-lg transition-colors"
+                                        className="p-1 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-r-lg transition-all active:scale-90"
                                       >
                                         <Plus size={11} />
                                       </button>
@@ -1268,6 +1354,10 @@ const CartPanel: React.FC<CartPanelProps> = ({
               const isMerged = group.indices.length > 1;
 
               const isTransferredIn = Boolean(item.sourceTableName && item.sourceTableName !== currentTableName);
+              const flatRowKey = `flat:${group.key}`;
+              const prevQty = isSameScope ? prevQtyMapRef.current.get(flatRowKey) : undefined;
+              const isNewlyAdded = isSameScope && prevQty === undefined;
+              const isQtyChanged = isSameScope && prevQty !== undefined && prevQty !== totalQty;
               return (
                 <div
                   key={group.key}
@@ -1277,6 +1367,8 @@ const CartPanel: React.FC<CartPanelProps> = ({
                       : undefined
                   }
                   className={`px-3 py-1.5 group hover:bg-gray-50/50 transition-colors ${
+                    isNewlyAdded ? 'cart-row-enter' : ''
+                  } ${
                     isTransferredIn
                       ? "bg-blue-50/40 dark:bg-blue-950/20 border-l-[3px] !border-l-blue-500 pl-2.5"
                       : ""
@@ -1356,11 +1448,16 @@ const CartPanel: React.FC<CartPanelProps> = ({
                               }
                               incrementQuantity(targetIdx, -1);
                             }}
-                            className="p-0.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-l-lg transition-colors"
+                            className="p-1 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-l-lg transition-all active:scale-90"
                           >
                             <Minus size={11} />
                           </button>
-                          <span className="px-2 text-[11px] font-medium text-gray-900 min-w-[22px] text-center">
+                          <span
+                            key={isQtyChanged ? `${flatRowKey}-q-${totalQty}` : undefined}
+                            className={`px-2 text-[11px] font-medium text-gray-900 min-w-[22px] text-center ${
+                              isQtyChanged ? 'cart-qty-pop' : ''
+                            }`}
+                          >
                             {totalQty}
                           </span>
                           <button
@@ -1370,9 +1467,20 @@ const CartPanel: React.FC<CartPanelProps> = ({
                               lastClickTimeRef.current = now;
 
                               const targetIdx = lastIndex;
+                              const targetItem = cart[targetIdx];
+                              if (
+                                targetItem &&
+                                !canIncrementMenuItem(
+                                  targetItem.menuItem.id,
+                                  targetItem.menuItem.stockQuantity,
+                                  getName(targetItem.menuItem)
+                                )
+                              ) {
+                                return;
+                              }
                               incrementQuantity(targetIdx, 1);
                             }}
-                            className="p-0.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-r-lg transition-colors"
+                            className="p-1 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-r-lg transition-all active:scale-90"
                           >
                             <Plus size={11} />
                           </button>
@@ -1523,9 +1631,16 @@ const CartPanel: React.FC<CartPanelProps> = ({
             </div>
           )}
 
-          <div className="flex justify-between pt-1.5 border-t border-gray-200 dark:border-slate-800">
+          <div className="flex justify-between items-center pt-1.5 border-t border-gray-200 dark:border-slate-800">
             <span className="text-xs font-bold text-gray-900 dark:text-white">{t('cart.grandTotal')}</span>
-            <span className="text-base font-mono font-bold text-gray-900 dark:text-white tracking-tight">{formatCurrency(grandTotal)}</span>
+            <span
+              key={isGrandTotalChanged ? `${orderScopeKey}-gt-${grandTotal}` : undefined}
+              className={`text-base font-mono font-bold text-gray-900 dark:text-white tracking-tight ${
+                isGrandTotalChanged ? 'cart-total-pulse' : ''
+              }`}
+            >
+              {formatCurrency(grandTotal)}
+            </span>
           </div>
         </div>
       </div>

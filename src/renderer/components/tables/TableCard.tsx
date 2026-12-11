@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Clock, Pin, Pause, Check } from 'lucide-react';
+import { Clock, Pin, Pause, Check, GripVertical } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { currencySymbolForLanguage } from '../../lib/currencyLocale';
 import { TableStatus } from '../../../shared/enums';
@@ -10,6 +10,8 @@ interface TableCardProps {
   onClick: (table: Table) => void;
   onContextMenu?: (e: React.MouseEvent, table: Table) => void;
   isEditMode?: boolean;
+  isDraggable?: boolean;
+  isDragging?: boolean;
   isSelected?: boolean;
   orderStartedAt?: string;
   serverName?: string;
@@ -69,6 +71,8 @@ const TableCard: React.FC<TableCardProps> = ({
   onClick,
   onContextMenu,
   isEditMode = false,
+  isDraggable = false,
+  isDragging = false,
   isSelected = false,
   orderStartedAt,
   serverName: _serverName,
@@ -128,7 +132,7 @@ const TableCard: React.FC<TableCardProps> = ({
       onClick={() => onClick(table)}
       onContextMenu={onContextMenu ? (e) => { e.preventDefault(); onContextMenu(e, table); } : undefined}
       className={`
-        table-card relative flex flex-col items-center justify-center
+        table-card group relative flex flex-col items-center justify-center
         ${isRound ? 'rounded-2xl' : 'rounded-xl'} w-full border
         ${compact ? 'min-h-[68px] p-1.5' : 'min-h-[74px] p-2'}
         ${
@@ -138,7 +142,7 @@ const TableCard: React.FC<TableCardProps> = ({
         }
         transition-all duration-150
         active:scale-95
-        cursor-pointer select-none
+        ${isDragging ? 'cursor-grabbing' : 'cursor-pointer'} select-none
         ${isEditMode ? 'ring-2 ring-dashed ring-blue-400 bg-blue-50/40' : ''}
         ${isLongHour && !isSelected ? 'animate-long-hour' : ''}
         tap-target
@@ -251,6 +255,17 @@ const TableCard: React.FC<TableCardProps> = ({
         >
           <span className={`rounded-full shrink-0 ${kotBadge.dot} ${compact ? 'w-1 h-1' : 'w-1.5 h-1.5'}`} />
           <span className="truncate max-w-[80px]">{kotBadge.label}</span>
+        </span>
+      )}
+
+      {/* Drag-to-rearrange grip handle */}
+      {isDraggable && (
+        <span
+          data-drag-handle="true"
+          title={t('tables.dragToRearrange', 'Drag to rearrange')}
+          className="absolute bottom-1 right-1 z-20 p-0.5 rounded text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white/70 dark:hover:bg-slate-800/70 opacity-40 sm:opacity-0 sm:group-hover:opacity-75 hover:!opacity-100 cursor-grab active:cursor-grabbing touch-none transition-opacity"
+        >
+          <GripVertical size={compact ? 11 : 12} />
         </span>
       )}
     </button>

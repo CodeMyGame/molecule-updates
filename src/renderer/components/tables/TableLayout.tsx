@@ -1,10 +1,13 @@
-import React, { useMemo } from 'react';
-import { Armchair, Banknote, Move } from 'lucide-react';
+import React, { useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { Armchair, Banknote, Move, RotateCcw, Sparkles, Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TableStatus } from '../../../shared/enums';
 import type { Table } from '../../../shared/types/table.types';
 import TableCard from './TableCard';
 import { compareTableNames, formatCurrency } from '../../lib/formatters';
+import { resolveCanvasTablePositions } from '../../lib/tableLayout';
+import { useTableCanvasDrag, useTableGridDrag } from '../../hooks/useTableDrag';
 
 interface TableOrderInfo {
   grandTotal: number;
@@ -19,8 +22,11 @@ interface TableLayoutProps {
   tables: Table[];
   onTableClick: (table: Table) => void;
   onTableContextMenu?: (e: React.MouseEvent, table: Table) => void;
-  isEditMode?: boolean;
+  viewMode?: 'grid' | 'canvas';
   onTableDragEnd?: (tableId: number, posX: number, posY: number) => void;
+  onTableReorder?: (orderedIds: number[]) => void;
+  onResetOrder?: () => void;
+  onAutoArrangeCanvas?: () => void;
   /** Map of tableId → order summary for occupied tables */
   tableOrders?: Map<number, TableOrderInfo>;
   selectedTableId?: number | null;
@@ -30,12 +36,17 @@ const TableLayout: React.FC<TableLayoutProps> = ({
   tables,
   onTableClick,
   onTableContextMenu,
-  isEditMode = false,
+  viewMode = 'grid',
   onTableDragEnd,
+  onTableReorder,
+  onResetOrder,
+  onAutoArrangeCanvas,
   tableOrders,
   selectedTableId,
 }) => {
   const { t } = useTranslation();
+  const canvasContainerRef = useRef<HTMLDivElement | null>(null);
+
   const dineInCount = tables.filter((t) => t.status === TableStatus.OCCUPIED).length;
   const availableCount = tables.filter((t) => t.status === TableStatus.FREE).length;
   const holdCount = tables.filter(
@@ -49,33 +60,41 @@ const TableLayout: React.FC<TableLayoutProps> = ({
     }, 0);
   }, [tables, tableOrders]);
 
+  // Ensure pinned tables always sort ahead of unpinned tables
   const sortedTables = useMemo(() => [...tables].sort(compareTableNames), [tables]);
+  const canvasTables = useMemo(() => resolveCanvasTablePositions(sortedTables), [sortedTables]);
+  const hasCustomGridOrder = useMemo(
+    () => tables.some((tbl) => typeof tbl.sortOrder === 'number'),
+    [tables]
+  );
 
-  const handleDragStart = (e: React.DragEvent, tableId: number) => {
-    if (!isEditMode) return;
-    e.dataTransfer.setData('tableId', String(tableId));
-  };
+  const {
+    dragState: gridDragState,
+    handleCardPointerDown: handleGridPointerDown,
+    handleCardClickCapture: handleGridClickCapture,
+  } = useTableGridDrag({
+    tables: sortedTables,
+    onReorder: onTableReorder,
+    pinnedNoticeText: t(
+      'tables.pinnedOrderNotice',
+      'Pinned tables stay at the top — unpin first to reorder across groups'
+    ),
+    disabled: viewMode !== 'grid' || !onTableReorder,
+  });
 
-  const handleDragOver = (e: React.DragEvent) => {
-    if (!isEditMode) return;
-    e.preventDefault();
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    if (!isEditMode || !onTableDragEnd) return;
-    e.preventDefault();
-
-    const tableId = Number(e.dataTransfer.getData('tableId'));
-    const container = e.currentTarget.getBoundingClientRect();
-    const posX = Math.round(((e.clientX - container.left) / container.width) * 100);
-    const posY = Math.round(((e.clientY - container.top) / container.height) * 100);
-
-    onTableDragEnd(tableId, Math.max(0, Math.min(posX, 90)), Math.max(0, Math.min(posY, 90)));
-  };
+  const {
+    livePosition: canvasLivePosition,
+    handleCanvasPointerDown,
+    handleCanvasClickCapture,
+  } = useTableCanvasDrag({
+    containerRef: canvasContainerRef,
+    onDragEnd: onTableDragEnd,
+    disabled: viewMode !== 'canvas' || !onTableDragEnd,
+  });
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-slate-900">
-      {/* Stats bar */}
+      {/* Stats & quick layout bar */}
       <div className="flex items-center gap-3.5 px-3.5 py-2 bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 flex-wrap text-xs select-none">
         <div className="flex items-center gap-1.5">
           <div className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
@@ -106,6 +125,30 @@ const TableLayout: React.FC<TableLayoutProps> = ({
           </div>
         )}
 
+        {/* Quick arrange actions */}
+        {viewMode === 'grid' && hasCustomGridOrder && onResetOrder && (
+          <button
+            type="button"
+            onClick={onResetOrder}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:border-blue-300 hover:text-blue-700 transition-colors"
+            title={t('tables.resetOrderAZ', 'Reset A–Z')}
+          >
+            <RotateCcw size={11} />
+            <span>{t('tables.resetOrderAZ', 'Reset A–Z')}</span>
+          </button>
+        )}
+        {viewMode === 'canvas' && onAutoArrangeCanvas && tables.length > 0 && (
+          <button
+            type="button"
+            onClick={onAutoArrangeCanvas}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
+            title={t('tables.autoArrangeCanvas', 'Auto-Arrange')}
+          >
+            <Sparkles size={11} />
+            <span>{t('tables.autoArrangeCanvas', 'Auto-Arrange')}</span>
+          </button>
+        )}
+
         {/* Legend */}
         <div className="ml-auto flex items-center gap-3 text-[10px] text-gray-500 dark:text-gray-400 flex-wrap">
           <span className="flex items-center gap-1">
@@ -126,52 +169,48 @@ const TableLayout: React.FC<TableLayoutProps> = ({
         </div>
       </div>
 
-      {/* Edit Mode Banner */}
-      {isEditMode && (
-        <div className="px-4 py-2 bg-blue-50 dark:bg-blue-950/50 border-b border-blue-200 dark:border-blue-900/40 flex items-center gap-2 text-xs text-blue-800 dark:text-blue-300">
-          <Move size={14} className="text-blue-600 dark:text-blue-400 shrink-0" />
-          <span>
-            {t('tables.arrangeModeHelp', 'Arrange Mode Active: Drag and drop tables to position them on the floor plan canvas. Layout saves automatically.')}
-          </span>
-        </div>
-      )}
-
       {/* Floor plan */}
       <div
         className={`flex-1 overflow-auto p-4 ${
-          isEditMode
+          viewMode === 'canvas'
             ? 'bg-[radial-gradient(#d1d5db_1px,transparent_1px)] dark:bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:24px_24px] bg-slate-50 dark:bg-slate-900'
             : 'bg-gray-50/60 dark:bg-slate-900/50'
         }`}
-        onDragOver={isEditMode ? handleDragOver : undefined}
-        onDrop={isEditMode ? handleDrop : undefined}
       >
         {tables.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-gray-400 dark:text-gray-500 gap-2 py-16">
             <Armchair size={42} className="opacity-40" />
             <p className="text-xs font-medium">{t('tables.noTablesOnFloor')}</p>
           </div>
-        ) : isEditMode ? (
-          /* Edit mode: absolute positioning for drag & drop */
-          <div className="relative w-full h-full min-h-[520px]">
-            {tables.map((table) => {
+        ) : viewMode === 'canvas' ? (
+          /* Canvas view: persistent 2D floor plan layout (directly draggable anytime) */
+          <div key="canvas" ref={canvasContainerRef} className="relative w-full h-full min-h-[520px] panel-switch-enter">
+            {canvasTables.map((table) => {
               const orderInfo = tableOrders?.get(table.id);
+              const isDragging = canvasLivePosition?.id === table.id;
+              const leftPct = isDragging ? canvasLivePosition.posX : table.posX;
+              const topPct = isDragging ? canvasLivePosition.posY : table.posY;
               return (
                 <div
                   key={table.id}
-                  draggable
-                  onDragStart={(e) => handleDragStart(e, table.id)}
-                  className="absolute cursor-move transition-all duration-150 active:scale-105 z-10 w-28"
+                  onPointerDown={(e) => handleCanvasPointerDown(table, e)}
+                  onClickCapture={handleCanvasClickCapture}
+                  className={`absolute w-28 ${
+                    isDragging
+                      ? 'z-30 scale-105 shadow-xl opacity-95 transition-none'
+                      : 'z-10 transition-all duration-150'
+                  }`}
                   style={{
-                    left: `${table.posX}%`,
-                    top: `${table.posY}%`,
+                    left: `${leftPct}%`,
+                    top: `${topPct}%`,
                   }}
                 >
                   <TableCard
                     table={table}
                     onClick={onTableClick}
                     onContextMenu={onTableContextMenu}
-                    isEditMode={isEditMode}
+                    isDraggable={!!onTableDragEnd}
+                    isDragging={isDragging}
                     isSelected={selectedTableId === table.id}
                     orderTotal={orderInfo?.grandTotal}
                     orderItemCount={orderInfo?.itemCount}
@@ -184,29 +223,67 @@ const TableLayout: React.FC<TableLayoutProps> = ({
             })}
           </div>
         ) : (
-          /* Normal mode: responsive grid layout */
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
+          /* Grid view: directly drag-and-drop any table anytime (clicks < 8px still open table normally) */
+          <div key="grid" className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3 panel-switch-enter">
             {sortedTables.map((table) => {
               const orderInfo = tableOrders?.get(table.id);
+              const isDragging = gridDragState?.draggedId === table.id;
+              const isDropTarget = gridDragState?.overId === table.id;
+              const isBlockedTarget = gridDragState?.blockedOverId === table.id;
+
               return (
-                <TableCard
+                <div
                   key={table.id}
-                  table={table}
-                  onClick={onTableClick}
-                  onContextMenu={onTableContextMenu}
-                  isEditMode={false}
-                  isSelected={selectedTableId === table.id}
-                  orderTotal={orderInfo?.grandTotal}
-                  orderItemCount={orderInfo?.itemCount}
-                  orderStartedAt={orderInfo?.createdAt}
-                  orderStatus={orderInfo?.orderStatus}
-                  kotBadge={orderInfo?.kotBadge}
-                />
+                  data-table-drop-id={table.id}
+                  onPointerDown={(e) => handleGridPointerDown(table, e)}
+                  onClickCapture={handleGridClickCapture}
+                  className={`relative transition-all duration-150 rounded-xl ${
+                    isDragging ? 'opacity-35 scale-95' : ''
+                  } ${
+                    isDropTarget ? 'ring-2 ring-blue-500 ring-offset-2 scale-[1.03]' : ''
+                  } ${
+                    isBlockedTarget ? 'ring-2 ring-amber-400/80 ring-offset-1 opacity-75' : ''
+                  }`}
+                >
+                  <TableCard
+                    table={table}
+                    onClick={onTableClick}
+                    onContextMenu={onTableContextMenu}
+                    isDraggable={!!onTableReorder}
+                    isDragging={isDragging}
+                    isSelected={selectedTableId === table.id}
+                    orderTotal={orderInfo?.grandTotal}
+                    orderItemCount={orderInfo?.itemCount}
+                    orderStartedAt={orderInfo?.createdAt}
+                    orderStatus={orderInfo?.orderStatus}
+                    kotBadge={orderInfo?.kotBadge}
+                  />
+                </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {/* Floating drag preview badge */}
+      {gridDragState &&
+        createPortal(
+          <div
+            className="fixed z-[9999] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg border bg-white/95 dark:bg-slate-800/95 text-gray-900 dark:text-white border-blue-400 dark:border-blue-500 backdrop-blur-xs"
+            style={{
+              left: gridDragState.pointerX + 14,
+              top: gridDragState.pointerY + 14,
+            }}
+          >
+            {gridDragState.blockedOverId !== null ? (
+              <Lock size={12} className="text-amber-500 shrink-0" />
+            ) : (
+              <Move size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+            )}
+            <span>{gridDragState.draggedName}</span>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

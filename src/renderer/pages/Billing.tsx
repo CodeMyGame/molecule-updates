@@ -7,8 +7,6 @@ import {
   FileText,
   Layers,
   CircleDot,
-  Grid3X3,
-  List,
   ArrowRightLeft,
   Split,
   X,
@@ -26,6 +24,8 @@ import {
   Receipt,
   Clock,
   Banknote,
+  Move,
+  Lock,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import TransferMergeModal from '../components/tables/TransferMergeModal';
@@ -35,6 +35,7 @@ import { useMenu } from '../hooks/useMenu';
 import { useOrders } from '../hooks/useOrders';
 import { ipc } from '../lib/ipc';
 import { formatCurrency, compareTableNames, formatElapsedDuration } from '../lib/formatters';
+import { useTableGridDrag } from '../hooks/useTableDrag';
 import { ORDER_TYPES } from '../lib/constants';
 import { useSettings } from '../hooks/useSettings';
 import MenuGrid from '../components/billing/MenuGrid';
@@ -55,6 +56,7 @@ import {
 import { useTaxTerminology } from '../hooks/useTaxTerminology';
 import { WHATSAPP_FEATURE_ENABLED } from '../../shared/featureFlags';
 import type { Variation, Addon } from '../hooks/useMenu';
+import { getUnsentQtyForMenuItem, hasLimitedStock } from '../lib/menuStock';
 
 interface Table {
   id: number;
@@ -67,6 +69,7 @@ interface Table {
   posY: number;
   shape: string;
   isPinned?: boolean;
+  sortOrder?: number | null;
 }
 
 interface Floor {
@@ -195,6 +198,9 @@ const Billing: React.FC = () => {
   const applyDiscount = useBillingStore((s) => s.applyDiscount);
   const discount = useBillingStore((s) => s.discount);
   const getSubtotal = useBillingStore((s) => s.getSubtotal);
+  const getGrandTotal = useBillingStore((s) => s.getGrandTotal);
+  const draftParcelName = useBillingStore((s) => s.parcelName);
+  const draftParcelNumber = useBillingStore((s) => s.parcelNumber);
   const loadOrderIntoCart = useBillingStore((s) => s.loadOrderIntoCart);
   const resetForNewTable = useBillingStore((s) => s.resetForNewTable);
   const showKotSeparators = useBillingStore((s) => s.showKotSeparators);
@@ -225,7 +231,6 @@ const Billing: React.FC = () => {
   const [billCoinInfo, setBillCoinInfo] = useState<{ earned: number; redeemed: number } | undefined>();
   const [vegFilter, setVegFilter] = useState<'all' | 'veg' | 'nonveg'>('all');
   const [nameSort, setNameSort] = useState<'none' | 'asc' | 'desc'>('none');
-  const [menuViewMode, setMenuViewMode] = useState<'grid' | 'list'>('grid');
   const [showTempItemModal, setShowTempItemModal] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showCancelOrderModal, setShowCancelOrderModal] = useState(false);
@@ -367,7 +372,56 @@ const Billing: React.FC = () => {
   const [tables, setTables] = useState<Table[]>([]);
   const [floors, setFloors] = useState<Floor[]>([]);
   const [tablesLoading, setTablesLoading] = useState(true);
-  const [billingFloorId, setBillingFloorId] = useState<number | null>(null);
+  const [billingFloorId, setBillingFloorIdState] = useState<number | null>(() => {
+    try {
+      const saved = localStorage.getItem('billing.activeFloorId');
+      const parsed = saved ? Number(saved) : NaN;
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const setBillingFloorId = useCallback((id: number | null) => {
+    setBillingFloorIdState(id);
+    try {
+      if (id !== null) {
+        localStorage.setItem('billing.activeFloorId', String(id));
+      } else {
+        localStorage.removeItem('billing.activeFloorId');
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+  const billingFloorTables = useMemo(
+    () => tables.filter((t) => t.floorId === billingFloorId).sort(compareTableNames),
+    [tables, billingFloorId]
+  );
+  const handleBillingTableReorder = useCallback(async (nextIds: number[]) => {
+    const rank = new Map(nextIds.map((id, idx) => [id, idx]));
+    setTables((prev) =>
+      prev
+        .map((tb) => (rank.has(tb.id) ? { ...tb, sortOrder: rank.get(tb.id)! } : tb))
+        .sort(compareTableNames)
+    );
+    try {
+      await ipc(window.electronAPI.tables.reorder(nextIds));
+    } catch {
+      // ignore
+    }
+  }, []);
+  const {
+    dragState: billingDragState,
+    handleCardPointerDown: handleBillingCardPointerDown,
+    handleCardClickCapture: handleBillingCardClickCapture,
+  } = useTableGridDrag({
+    tables: billingFloorTables,
+    onReorder: handleBillingTableReorder,
+    pinnedNoticeText: t(
+      'tables.pinnedOrderNotice',
+      'Pinned tables stay at the top — unpin first to reorder across groups'
+    ),
+  });
   const [tableOrdersMap, setTableOrdersMap] = useState<
     Map<
       number,
@@ -557,31 +611,29 @@ const Billing: React.FC = () => {
           nextNum = await ipc<number>(window.electronAPI.orders.getNextParcelNumber());
         }
       } catch {}
-      useBillingStore.getState().resetForTakeaway(name, nextNum);
-      if (name) {
-        toast.success(
-          t('billing.newNamedParcelStartedToast', {
-            defaultValue: `🛍️ New Parcel (${name}) started! Select dishes from menu.`,
-            name,
-          }),
-          { duration: 3500 }
-        );
-      } else {
-        toast.success(
-          t('billing.newParcelStartedToast', { defaultValue: '🛍️ New Parcel started! Select dishes from the menu.' }),
-          { duration: 3500 }
-        );
-      }
+      useBillingStore.getState().resetForTakeaway(name, nextNum ?? activeParcels.length + 1);
     },
-    [t]
+    [activeParcels.length]
   );
 
-  // Fetch floors once
+  // Fetch floors once (keep persisted active floor if still present)
   useEffect(() => {
     ipc<Floor[]>(window.electronAPI.tables.getFloors())
       .then((f) => {
-        setFloors(f ?? []);
-        if (f && f.length > 0) setBillingFloorId(f[0].id);
+        const list = f ?? [];
+        setFloors(list);
+        if (list.length > 0) {
+          setBillingFloorIdState((curr) => {
+            const valid = curr !== null && list.some((fl) => fl.id === curr);
+            const nextId = valid ? curr : list[0].id;
+            try {
+              localStorage.setItem('billing.activeFloorId', String(nextId));
+            } catch {
+              // ignore
+            }
+            return nextId;
+          });
+        }
       })
       .catch(() => {});
   }, []);
@@ -1328,12 +1380,32 @@ const Billing: React.FC = () => {
 
   const handleAddToCart = useCallback(
     (item: any, variation?: Variation, addons?: Addon[]) => {
+      if (hasLimitedStock(item)) {
+        const liveState = useBillingStore.getState();
+        const unsentInCart = getUnsentQtyForMenuItem(
+          liveState.cart,
+          liveState.syncedItemCount,
+          liveState.syncedQuantities,
+          item.id
+        );
+        const stockLeft = Number(item.stockQuantity ?? 0);
+        if (unsentInCart >= stockLeft) {
+          toast.error(
+            t('menu.stockLimitReached', {
+              name: item.name,
+              count: stockLeft,
+              defaultValue: 'Only {{count}} left in stock for {{name}}',
+            })
+          );
+          return;
+        }
+      }
       const menuRate = Number(item?.taxRate);
       const baseRate = Number.isFinite(menuRate) ? menuRate : 0;
       const taxRate = resolveTaxRateForCartLine(baseRate, settings.default_tax_rate, i18n.language);
       addToCart({ ...item, taxRate }, variation, addons);
     },
-    [addToCart, settings.default_tax_rate, i18n.language]
+    [addToCart, settings.default_tax_rate, i18n.language, t]
   );
 
   const handleHoldOrder = useCallback(async () => {
@@ -1341,10 +1413,11 @@ const Billing: React.FC = () => {
       await holdOrder();
       toast.success(t('toast.orderHeld'));
       refreshTables();
+      refetchMenu();
     } catch {
       toast.error(t('toast.holdOrderFailed'));
     }
-  }, [holdOrder, refreshTables, t]);
+  }, [holdOrder, refreshTables, refetchMenu, t]);
 
   const handleKot = useCallback(async () => {
     try {
@@ -1352,10 +1425,11 @@ const Billing: React.FC = () => {
       toast.success(t('toast.kotSent'));
       await fetchActiveOrders();
       refreshTables();
+      refetchMenu();
     } catch (err: any) {
       toast.error(err?.message ?? t('toast.kotSendFailed'));
     }
-  }, [printKot, fetchActiveOrders, refreshTables, t]);
+  }, [printKot, fetchActiveOrders, refreshTables, refetchMenu, t]);
 
   const handlePrintKot = useCallback(async () => {
     try {
@@ -1363,16 +1437,18 @@ const Billing: React.FC = () => {
       toast.success(t('toast.kotPrintedAndSent'));
       await fetchActiveOrders();
       refreshTables();
+      refetchMenu();
     } catch (err: any) {
       if ((err as any).isPrintWarning) {
         toast(t('toast.kotSentPrinterWarn'), { icon: '⚠️' });
         await fetchActiveOrders();
         refreshTables();
+        refetchMenu();
       } else {
         toast.error(err?.message ?? t('toast.kotSendFailed'));
       }
     }
-  }, [printKot, fetchActiveOrders, refreshTables, t]);
+  }, [printKot, fetchActiveOrders, refreshTables, refetchMenu, t]);
 
   // Keyboard shortcuts (placed after handler declarations to avoid TDZ errors)
   useEffect(() => {
@@ -1493,6 +1569,7 @@ const Billing: React.FC = () => {
         setShowCancelOrderModal(false);
         setOrderToCancelId(null);
         refreshTables();
+        refetchMenu();
       } catch {
         toast.error(t('toast.cancelOrderFailed'));
       }
@@ -1537,6 +1614,7 @@ const Billing: React.FC = () => {
         setShowPayment(false);
         toast.success(t('toast.paymentCompleted'));
         refreshTables();
+        refetchMenu();
 
         // Store coin info for bill preview
         const earned = paymentResult?.coinsEarned ?? 0;
@@ -1795,22 +1873,6 @@ const Billing: React.FC = () => {
             ))}
           </div>
 
-          {/* Grid / List view toggle */}
-          <div className="flex bg-gray-100 dark:bg-slate-800 rounded-xl p-0.5 gap-0.5 border border-gray-200 dark:border-slate-700">
-            <button
-              onClick={() => setMenuViewMode('grid')}
-              className={`p-1.5 rounded-lg transition-colors ${menuViewMode === 'grid' ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'}`}
-            >
-              <Grid3X3 size={12} />
-            </button>
-            <button
-              onClick={() => setMenuViewMode('list')}
-              className={`p-1.5 rounded-lg transition-colors ${menuViewMode === 'list' ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'}`}
-            >
-              <List size={12} />
-            </button>
-          </div>
-
           {/* Custom item button */}
           <Tooltip text={t('billing.customItemTooltip', 'Add an unlisted dish in order (Ctrl+T)')} position="bottom">
             <button
@@ -1831,7 +1893,7 @@ const Billing: React.FC = () => {
                 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800/60 rounded-xl transition-colors font-bold shadow-2xs"
             >
               <ShoppingBag size={13} className="text-emerald-600 dark:text-emerald-400" />
-              <span>{t('tables.newParcel', '+ New Parcel')}</span>
+              <span>{t('tables.newParcel', 'New Parcel')}</span>
             </button>
           </Tooltip>
 
@@ -2010,10 +2072,10 @@ const Billing: React.FC = () => {
               loading={menuLoading}
               onItemAdded={refetchMenu}
               invalidateItemCache={invalidateItemCache}
+              onRefreshMenu={refetchMenu}
               compact
               showPrices={(settings.show_menu_prices ?? 'true') !== 'false'}
               vegFilter={vegFilter}
-              viewMode={menuViewMode}
             />
           </div>
 
@@ -2032,7 +2094,7 @@ const Billing: React.FC = () => {
               {/* VS Code micro grip indicator */}
               <div className="absolute left-1/2 -translate-x-1/2 h-[3px] w-6 rounded-full bg-gray-300 group-hover:bg-blue-500 group-hover:w-8 transition-all" />
             </div>
-            <div style={{ flex: `${100 - menuHeightPercent} 0 0%` }} className="min-h-0 bg-white flex flex-row" data-table-picker>
+            <div key={`order-panel-${orderType}`} style={{ flex: `${100 - menuHeightPercent} 0 0%` }} className="min-h-0 bg-white flex flex-row panel-switch-enter" data-table-picker>
               {tablesLoading ? (
                 <>
                   {/* Floor sidebar shimmer */}
@@ -2104,20 +2166,31 @@ const Billing: React.FC = () => {
 
                   {/* Table grid */}
                   <div className="flex-1 overflow-y-auto p-2 min-w-0">
-                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-2">
-                      {tables
-                        .filter((t) => t.floorId === billingFloorId)
-                        .sort(compareTableNames)
-                        .map((table) => (
+                    <div key={`floor-grid-${billingFloorId ?? 'none'}`} className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-2 panel-switch-enter">
+                      {billingFloorTables.map((table) => {
+                        const isDragging = billingDragState?.draggedId === table.id;
+                        const isDropTarget = billingDragState?.overId === table.id;
+                        const isBlockedTarget = billingDragState?.blockedOverId === table.id;
+                        return (
                           <div
                             key={table.id}
-                            className="relative"
+                            data-table-drop-id={table.id}
+                            onPointerDown={(e) => handleBillingCardPointerDown(table, e)}
+                            onClickCapture={handleBillingCardClickCapture}
+                            className={`relative transition-all duration-150 rounded-xl ${
+                              isDragging ? 'opacity-35 scale-95' : ''
+                            } ${
+                              isDropTarget ? 'ring-2 ring-blue-500 ring-offset-1 scale-[1.03]' : ''
+                            } ${
+                              isBlockedTarget ? 'ring-2 ring-amber-400/80 ring-offset-1 opacity-75' : ''
+                            }`}
                             onContextMenu={(e) => handleTableContextMenu(e, table)}
                           >
                             <TableCard
                               table={table as any}
-                              onClick={(t) => handleTableSwitch(t.id)}
-                              isEditMode={false}
+                              onClick={(tb) => handleTableSwitch(tb.id)}
+                              isDraggable
+                              isDragging={isDragging}
                               isSelected={selectedTableId === table.id}
                               compact
                               orderTotal={tableOrdersMap.get(table.id)?.grandTotal}
@@ -2127,7 +2200,8 @@ const Billing: React.FC = () => {
                               kotBadge={tableOrdersMap.get(table.id)?.kotBadge}
                             />
                           </div>
-                        ))}
+                        );
+                      })}
                       {/* Add Table card */}
                       {billingFloorId !== null && (
                         <button
@@ -2163,96 +2237,189 @@ const Billing: React.FC = () => {
               {/* VS Code micro grip indicator */}
               <div className="absolute left-1/2 -translate-x-1/2 h-[3px] w-6 rounded-full bg-gray-300 group-hover:bg-blue-500 group-hover:w-8 transition-all" />
             </div>
-            <div style={{ flex: `${100 - menuHeightPercent} 0 0%` }} className="min-h-0 bg-white flex flex-col p-2.5 overflow-y-auto" data-table-picker>
-              {activeParcels.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-gray-400 py-8">
-                  <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2">
-                    <ShoppingBag size={22} />
-                  </div>
-                  <p className="text-xs font-semibold text-gray-700">{t('tables.noActiveParcelsHint', { defaultValue: 'No active takeaway parcels' })}</p>
-                  <p className="text-[11px] text-gray-400 mt-0.5">
-                    {t('billing.newParcelNextStep', { defaultValue: 'Tap any dish on the menu to add items to this parcel order.' })}
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5">
-                  {/* Active parcel cards */}
-                  {activeParcels.map((parcel, index) => {
-                  const isSelected = currentOrderId === parcel.id;
-                  const statusBadge = getParcelStatusBadge(parcel, t);
-                  const parcelTime = (parcel as any).createdAt || (parcel as any).created_at || '';
-                  const elapsedMins = getElapsedMinutes(parcelTime);
-                  const parcelOrderNum = (parcel as any).orderNumber || (parcel as any).order_number || String(parcel.id).padStart(3, '0');
-                  const parcelTotal = (parcel as any).grandTotal ?? (parcel as any).grand_total ?? 0;
-                  const custName = (parcel as any).customerName || (parcel as any).customer_name;
-                  const custPhone = (parcel as any).customerPhone || (parcel as any).customer_phone;
+            <div key={`order-panel-${orderType}`} style={{ flex: `${100 - menuHeightPercent} 0 0%` }} className="min-h-0 bg-white flex flex-col p-2.5 overflow-y-auto panel-switch-enter" data-table-picker>
+              {(() => {
+                const hasDraftParcel =
+                  orderType === 'takeaway' &&
+                  !currentOrderId &&
+                  (draftParcelNumber !== null || draftParcelName !== null || cart.length > 0);
+                const draftParcelTotal = hasDraftParcel ? getGrandTotal() : 0;
+                const draftItemsCount = hasDraftParcel
+                  ? cart.reduce((sum, item) => sum + item.quantity, 0)
+                  : 0;
 
+                if (activeParcels.length === 0 && !hasDraftParcel) {
                   return (
-                    <div
-                      key={parcel.id}
-                      onClick={() => loadOrderById(parcel.id)}
-                      className={`relative flex flex-col justify-between p-2 rounded-xl border transition-all cursor-pointer min-h-[72px] overflow-hidden ${
-                        isSelected
-                          ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/30 shadow-md'
-                          : 'border-emerald-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-emerald-400 dark:hover:border-emerald-600 hover:shadow-xs'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-1 mb-1">
-                          <span
-                            className="font-bold text-xs text-gray-900 dark:text-white flex items-center gap-1 truncate"
-                            title={`Parcel #${parcel.parcelNumber || (parcel as any).parcel_number || (index + 1)} • Order #${parcelOrderNum}`}
-                          >
-                            <span>🛍️</span>
-                            <span>{t('tables.parcelCardTitle', { defaultValue: 'Parcel #{{number}}', number: parcel.parcelNumber || (parcel as any).parcel_number || (index + 1) })}</span>
-                          </span>
-                          <span className="font-bold text-xs text-gray-900 dark:text-white font-mono">
-                            {formatCurrency(parcelTotal)}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400 gap-1 min-w-0">
-                          <span className="font-medium truncate max-w-[125px]" title={parcel.parcelName || (parcel as any).parcel_name || custName || custPhone}>
-                            {(parcel.parcelName || (parcel as any).parcel_name) ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-800 dark:text-emerald-300 font-bold bg-emerald-100/90 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-300 dark:border-emerald-800 text-[10px] shadow-2xs min-w-0">
-                                <span>🏷️</span>
-                                <span className="truncate max-w-[100px]">{parcel.parcelName || (parcel as any).parcel_name}</span>
-                              </span>
-                            ) : custName ? (
-                              <span className="text-gray-700 dark:text-gray-300 font-medium truncate">👤 {custName}</span>
-                            ) : custPhone ? (
-                              <span className="text-gray-700 dark:text-gray-300 font-medium">📞 {custPhone}</span>
-                            ) : (
-                              <span className="text-gray-500 dark:text-gray-400 font-medium truncate">{t('tables.walkInGuest', { defaultValue: 'Walk-in Guest' })}</span>
-                            )}
-                          </span>
-                          <span className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-0.5 shrink-0 font-medium">
-                            <Clock size={10} />
-                            <span>{formatElapsedDuration(elapsedMins)}</span>
-                          </span>
-                        </div>
+                    <div className="flex-1 flex flex-col items-center justify-center text-gray-400 py-8">
+                      <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2">
+                        <ShoppingBag size={22} />
                       </div>
-
-                      <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-gray-100 dark:border-slate-700/80 gap-1.5 min-w-0">
-                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] border leading-tight min-w-0 shrink truncate ${statusBadge.bg}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusBadge.dot}`} />
-                          <span className="truncate max-w-[80px]">{statusBadge.label}</span>
-                        </span>
-
-                        <button
-                          onClick={(e) => handlePayParcelOrder(parcel.id, e)}
-                          className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-900 border border-emerald-200 transition-colors shrink-0 cursor-pointer"
-                          title="Quick Pay"
-                        >
-                          <Banknote size={10} />
-                          <span>{t('tables.payNow', { defaultValue: 'Pay' })}</span>
-                        </button>
-                      </div>
+                      <p className="text-xs font-semibold text-gray-700">{t('tables.noActiveParcelsHint', { defaultValue: 'No active takeaway parcels' })}</p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        {t('billing.newParcelNextStep', { defaultValue: 'Tap any dish on the menu to add items to this parcel order.' })}
+                      </p>
                     </div>
                   );
-                })}
-                </div>
-              )}
+                }
+
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5">
+                    {/* Temporary unsaved draft parcel card for immediate visual feedback */}
+                    {hasDraftParcel && (
+                      <div
+                        className="cart-row-enter relative flex flex-col justify-between p-2 rounded-xl border-2 border-dashed border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/40 ring-2 ring-emerald-500/25 shadow-sm min-h-[72px] overflow-hidden"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <span className="font-bold text-xs text-emerald-950 dark:text-emerald-100 flex items-center gap-1 truncate">
+                              <span>🛍️</span>
+                              <span>
+                                {draftParcelNumber
+                                  ? t('tables.parcelCardTitle', { defaultValue: 'Parcel #{{number}}', number: draftParcelNumber })
+                                  : t('tables.parcelShelfTitle', { defaultValue: 'New Parcel' })}
+                              </span>
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="font-bold text-xs text-emerald-900 dark:text-emerald-200 font-mono">
+                                {formatCurrency(draftParcelTotal)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  clearCart(true);
+                                }}
+                                className="p-0.5 rounded-full text-emerald-700/70 hover:text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors"
+                                title={t('tables.discardDraftParcel', 'Discard draft parcel')}
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between text-[11px] text-emerald-800/80 dark:text-emerald-300/90 gap-1 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => setShowParcelModal(true)}
+                              className="font-medium truncate max-w-[125px] text-left hover:underline"
+                              title={draftParcelName || t('tables.walkInGuest', { defaultValue: 'Walk-in Guest' })}
+                            >
+                              {draftParcelName ? (
+                                <span className="inline-flex items-center gap-1 text-emerald-800 dark:text-emerald-300 font-bold bg-white/90 dark:bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 text-[10px] shadow-2xs min-w-0">
+                                  <span>🏷️</span>
+                                  <span className="truncate max-w-[95px]">{draftParcelName}</span>
+                                </span>
+                              ) : (
+                                <span className="text-emerald-700 dark:text-emerald-300 font-medium truncate">
+                                  {t('tables.walkInGuest', { defaultValue: 'Walk-in Guest' })}
+                                </span>
+                              )}
+                            </button>
+                            {draftItemsCount > 0 && (
+                              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+                                {t('tables.itemsCount', { count: draftItemsCount, defaultValue: `${draftItemsCount} items` })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-emerald-200/80 dark:border-emerald-800/60 gap-1.5 min-w-0">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] border bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800 leading-tight font-semibold truncate">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+                            <span className="truncate">{t('tables.draftParcelBadge', 'Draft • Add items')}</span>
+                          </span>
+                          {cart.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handlePay()}
+                              className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shrink-0 cursor-pointer"
+                            >
+                              <Banknote size={10} />
+                              <span>{t('tables.payNow', { defaultValue: 'Pay' })}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Active parcel cards */}
+                    {activeParcels.map((parcel, index) => {
+                      const isSelected = currentOrderId === parcel.id;
+                      const statusBadge = getParcelStatusBadge(parcel, t);
+                      const parcelTime = (parcel as any).createdAt || (parcel as any).created_at || '';
+                      const elapsedMins = getElapsedMinutes(parcelTime);
+                      const parcelOrderNum = (parcel as any).orderNumber || (parcel as any).order_number || String(parcel.id).padStart(3, '0');
+                      const parcelTotal = (parcel as any).grandTotal ?? (parcel as any).grand_total ?? 0;
+                      const custName = (parcel as any).customerName || (parcel as any).customer_name;
+                      const custPhone = (parcel as any).customerPhone || (parcel as any).customer_phone;
+
+                      return (
+                        <div
+                          key={parcel.id}
+                          onClick={() => loadOrderById(parcel.id)}
+                          className={`relative flex flex-col justify-between p-2 rounded-xl border transition-all cursor-pointer min-h-[72px] overflow-hidden ${
+                            isSelected
+                              ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/30 shadow-md'
+                              : 'border-emerald-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-emerald-400 dark:hover:border-emerald-600 hover:shadow-xs'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-1 mb-1">
+                              <span
+                                className="font-bold text-xs text-gray-900 dark:text-white flex items-center gap-1 truncate"
+                                title={`Parcel #${parcel.parcelNumber || (parcel as any).parcel_number || (index + 1)} • Order #${parcelOrderNum}`}
+                              >
+                                <span>🛍️</span>
+                                <span>{t('tables.parcelCardTitle', { defaultValue: 'Parcel #{{number}}', number: parcel.parcelNumber || (parcel as any).parcel_number || (index + 1) })}</span>
+                              </span>
+                              <span className="font-bold text-xs text-gray-900 dark:text-white font-mono">
+                                {formatCurrency(parcelTotal)}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400 gap-1 min-w-0">
+                              <span className="font-medium truncate max-w-[125px]" title={parcel.parcelName || (parcel as any).parcel_name || custName || custPhone}>
+                                {(parcel.parcelName || (parcel as any).parcel_name) ? (
+                                  <span className="inline-flex items-center gap-1 text-emerald-800 dark:text-emerald-300 font-bold bg-emerald-100/90 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-300 dark:border-emerald-800 text-[10px] shadow-2xs min-w-0">
+                                    <span>🏷️</span>
+                                    <span className="truncate max-w-[100px]">{parcel.parcelName || (parcel as any).parcel_name}</span>
+                                  </span>
+                                ) : custName ? (
+                                  <span className="text-gray-700 dark:text-gray-300 font-medium truncate">👤 {custName}</span>
+                                ) : custPhone ? (
+                                  <span className="text-gray-700 dark:text-gray-300 font-medium">📞 {custPhone}</span>
+                                ) : (
+                                  <span className="text-gray-500 dark:text-gray-400 font-medium truncate">{t('tables.walkInGuest', { defaultValue: 'Walk-in Guest' })}</span>
+                                )}
+                              </span>
+                              <span className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-0.5 shrink-0 font-medium">
+                                <Clock size={10} />
+                                <span>{formatElapsedDuration(elapsedMins)}</span>
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-gray-100 dark:border-slate-700/80 gap-1.5 min-w-0">
+                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] border leading-tight min-w-0 shrink truncate ${statusBadge.bg}`}>
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusBadge.dot}`} />
+                              <span className="truncate max-w-[80px]">{statusBadge.label}</span>
+                            </span>
+
+                            <button
+                              onClick={(e) => handlePayParcelOrder(parcel.id, e)}
+                              className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-900 border border-emerald-200 transition-colors shrink-0 cursor-pointer"
+                              title="Quick Pay"
+                            >
+                              <Banknote size={10} />
+                              <span>{t('tables.payNow', { defaultValue: 'Pay' })}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
             </>
           )}
@@ -2276,6 +2443,7 @@ const Billing: React.FC = () => {
           <CartPanel
             currentTableName={tables.find((t) => t.id === selectedTableId)?.name}
             tables={tables}
+            menuItems={sortedItems}
             onHoldOrder={handleHoldOrder}
             onUnholdOrder={handleUnholdOrder}
             onKot={handleKot}
@@ -2283,7 +2451,7 @@ const Billing: React.FC = () => {
             onPay={handlePay}
             onCancelOrder={handleCancelOrder}
             onOpenDiscount={() => setShowDiscount(true)}
-            onItemRemoved={refreshTables}
+            onItemRemoved={() => { refreshTables(); refetchMenu(); }}
             onTransferOrder={handleOpenCartTransfer}
             onSplitBill={handleOpenCartSplit}
             onRefresh={handleRefreshCartOrder}
@@ -2315,8 +2483,8 @@ const Billing: React.FC = () => {
 
       {/* Custom item modal */}
       {showTempItemModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setShowTempItemModal(false)}>
-          <div className="bg-white dark:bg-gray-800 border border-transparent dark:border-gray-700 rounded-xl shadow-xl w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowTempItemModal(false)}>
+          <div className="bg-white dark:bg-gray-800 border border-transparent dark:border-gray-700 rounded-xl shadow-xl w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100">{t('billing.addTempItem', 'Add Custom Item')}</h3>
               <button onClick={() => setShowTempItemModal(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
@@ -2418,7 +2586,7 @@ const Billing: React.FC = () => {
           onContextMenu={(e) => { e.preventDefault(); setTransferMenu(null); }}
         >
           <div
-            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[180px]"
+            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[180px] context-menu-enter"
             style={{
               top: Math.min(transferMenu.y, window.innerHeight - 240),
               left: Math.min(transferMenu.x, window.innerWidth - 200),
@@ -2532,7 +2700,7 @@ const Billing: React.FC = () => {
           onContextMenu={(e) => { e.preventDefault(); setFloorContextMenu(null); }}
         >
           <div
-            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[180px]"
+            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[180px] context-menu-enter"
             style={{ left: floorContextMenu.x, top: floorContextMenu.y }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2570,8 +2738,8 @@ const Billing: React.FC = () => {
 
       {/* Delete Table Confirmation */}
       {deleteTableConfirm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setDeleteTableConfirm(null)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setDeleteTableConfirm(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-2">{t('billingPage.deleteTable')}</h3>
             <p className="text-sm text-gray-600 mb-4">
               {t('billingPage.deleteTable')} <span className="font-medium">"{deleteTableConfirm.name}"</span>?
@@ -2600,8 +2768,8 @@ const Billing: React.FC = () => {
 
       {/* Delete Floor Confirmation */}
       {deleteFloorConfirm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setDeleteFloorConfirm(null)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setDeleteFloorConfirm(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-2">{t('billingPage.deleteFloor')}</h3>
             <p className="text-sm text-gray-600 mb-4">
               {t('billingPage.deleteFloor')} <span className="font-medium">"{deleteFloorConfirm.name}"</span>?
@@ -2630,8 +2798,8 @@ const Billing: React.FC = () => {
 
       {/* Edit Table Dialog */}
       {editTableDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setEditTableDialog(null)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditTableDialog(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('tables.editTableTitle')}</h3>
             <div className="space-y-3">
               <div>
@@ -2671,8 +2839,8 @@ const Billing: React.FC = () => {
 
       {/* Rename Floor Dialog */}
       {editFloorDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setEditFloorDialog(null)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditFloorDialog(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('billingPage.renameFloorTitle')}</h3>
             <input
               autoFocus
@@ -2712,9 +2880,9 @@ const Billing: React.FC = () => {
 
       {/* Split Bill modal      {/* Split Bill modal — step 1: select items, step 2: pick target table */}
       {splitModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setSplitModal(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setSplitModal(null)}>
           <div
-            className="bg-white rounded-xl shadow-2xl border border-gray-200 w-96 max-h-[80vh] flex flex-col"
+            className="bg-white rounded-xl shadow-2xl border border-gray-200 w-96 max-h-[80vh] flex flex-col animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             {splitModal.step === 'items' ? (
@@ -2813,11 +2981,11 @@ const Billing: React.FC = () => {
       {/* Unsaved cart warning modal — shown when switching tables with un-KOT'd items */}
       {unsavedSwitchTarget !== null && createPortal(
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 backdrop-blur-[1.5px] animate-fade-in"
           onClick={() => setUnsavedSwitchTarget(null)}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl w-[340px] overflow-hidden"
+            className="bg-white rounded-2xl shadow-2xl w-[340px] overflow-hidden animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-gray-50 px-6 pt-5 pb-4 text-center">
@@ -2878,8 +3046,8 @@ const Billing: React.FC = () => {
 
       {/* Quick Add Floor Dialog */}
       {showAddFloorDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setShowAddFloorDialog(false)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-72 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowAddFloorDialog(false)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-72 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('tables.addFloorTitle')}</h3>
             <input
               autoFocus
@@ -2908,8 +3076,8 @@ const Billing: React.FC = () => {
 
       {/* Quick Add Table Dialog */}
       {showAddTableDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setShowAddTableDialog(false)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowAddTableDialog(false)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('billingPage.addTable')}</h3>
             <div className="space-y-3">
               <div>
@@ -2963,6 +3131,26 @@ const Billing: React.FC = () => {
         onConfirm={handleConfirmCancelOrder}
         title={t('voidModal.cancelOrderTitle', 'Cancel Order — Select Reason')}
       />
+
+      {/* Floating drag preview badge while rearranging tables */}
+      {billingDragState &&
+        createPortal(
+          <div
+            className="fixed z-[9999] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg border bg-white/95 dark:bg-slate-800/95 text-gray-900 dark:text-white border-blue-400 dark:border-blue-500 backdrop-blur-xs"
+            style={{
+              left: billingDragState.pointerX + 14,
+              top: billingDragState.pointerY + 14,
+            }}
+          >
+            {billingDragState.blockedOverId !== null ? (
+              <Lock size={12} className="text-amber-500 shrink-0" />
+            ) : (
+              <Move size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+            )}
+            <span>{billingDragState.draggedName}</span>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

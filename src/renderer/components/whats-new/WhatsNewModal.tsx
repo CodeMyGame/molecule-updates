@@ -108,9 +108,9 @@ export const WhatsNewModal: React.FC = () => {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[1.5px] animate-fade-in">
       <div
-        className="relative flex flex-col w-full max-w-2xl max-h-[88vh] bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden border border-gray-100 dark:border-gray-700 animate-scale-up"
+        className="relative flex flex-col w-full max-w-2xl max-h-[88vh] bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden border border-gray-100 dark:border-gray-700 animate-slide-up"
         role="dialog"
         aria-modal="true"
       >

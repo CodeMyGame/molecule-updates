@@ -16,10 +16,86 @@ export interface ReleaseEntry {
 
 export const RELEASES: ReleaseEntry[] = [
   {
+    version: '1.1.28',
+    title: 'Drag & Drop Tables, Instant Parcel Cart & Fluid UI Transitions',
+    date: 'December 2026',
+    badge: 'Latest',
+    summary: 'Arrange dining tables directly with drag-and-drop, build takeaway parcels in an instant right-panel draft card, manage menu dish stock with one-tap refresh, customize your void/delete password, and enjoy smooth motion across screens and modals.',
+    highlights: [
+      {
+        title: 'Direct Drag & Drop Table Layout',
+        description: 'Drag and drop dining tables anytime with grab cursor feedback to arrange your floor layout. Custom positions are saved per floor while pinned tables always take top precedence.',
+        tag: 'New',
+        icon: 'Move',
+      },
+      {
+        title: 'Instant Draft Parcel Cart',
+        description: 'Picking a parcel partner (Swiggy, Zomato, Walk-in, etc.) now opens an active draft parcel right inside the billing panel so you can add dishes immediately without extra steps.',
+        tag: 'New',
+        icon: 'PackageCheck',
+      },
+      {
+        title: 'Menu Item Stock & Quick Refresh',
+        description: 'Track direct dish stock counts with low-stock badges on menu cards, and click the new Refresh icon in the Billing menu bar to sync the latest items and availability anytime.',
+        tag: 'New',
+        icon: 'Sparkles',
+      },
+      {
+        title: 'Customizable Master Delete Password',
+        description: 'Update the Manager Master Password used for cancelling KOT orders and deleting bills directly from Settings instead of relying on a fixed default.',
+        tag: 'New',
+        icon: 'Lock',
+      },
+      {
+        title: 'Smooth Page, Modal & Kitchen Transitions',
+        description: 'Enjoy fluid directional transitions when switching sidebar pages, consistent entrance animations across all modals and drawers, and a toggle in Settings under Appearance to control animations.',
+        tag: 'Improved',
+        icon: 'Zap',
+      },
+      {
+        title: 'Compact Reports & Persistent Floor Tabs',
+        description: 'Moved the Print button inline with date presets in Reports for more chart and table space, and remembered your selected floor tab across Billing and Tables.',
+        tag: 'Improved',
+        icon: 'BarChart3',
+      },
+    ],
+  },
+  {
+    version: '1.1.27',
+    title: 'Pitch-Black OLED Mode, 5 QR Menu Themes & Speed Upgrades',
+    date: 'November 2026',
+    summary: 'Three-way Light, Slate Dark, and Pitch-Black OLED themes, five curated QR digital menu designs, resizable category sidebar, configurable active-orders bar, and faster database queries.',
+    highlights: [
+      {
+        title: 'Three-Way Theme Engine (Light, Dark & Pitch Black)',
+        description: 'Switch seamlessly between Crisp Light, Slate Dark, and Pitch-Black OLED modes across Billing, Kitchen Display, Reports, and Daily Heads-Up.',
+        tag: 'New',
+        icon: 'Palette',
+      },
+      {
+        title: '5 Curated QR Menu Designs',
+        description: 'Preview and switch between five distinct customer menu themes with instant live theme switching and accurate low-price currency formatting.',
+        tag: 'New',
+        icon: 'QrCode',
+      },
+      {
+        title: 'Resizable Category Sidebar & Cleaner Header',
+        description: 'Drag to resize the Billing menu category sidebar to fit your workflow, and toggle the Active Orders header bar or Cash Calculator from Settings.',
+        tag: 'Improved',
+        icon: 'Sparkles',
+      },
+      {
+        title: 'Faster Reports, KDS & Background Performance',
+        description: 'Optimized SQLite queries, eliminated report N+1 bottlenecks, added shimmer skeleton loaders, and auto-healed inactive admin accounts on startup.',
+        tag: 'Improved',
+        icon: 'Zap',
+      },
+    ],
+  },
+  {
     version: '1.1.23',
     title: 'Customer QR Menu Studio & Printable Menu Posters',
-    date: 'Latest Release',
-    badge: 'Latest',
+    date: 'November 2026',
     summary: 'Launch an online digital menu for your customers with instant table QR codes, download or print high-resolution menu posters with golden frames, and share guest Wi-Fi details with one tap.',
     highlights: [
       {

@@ -22,8 +22,6 @@ import {
   Banknote,
   QrCode,
   Search,
-  Move,
-  Check,
 } from 'lucide-react';
 import TransferMergeModal from '../components/tables/TransferMergeModal';
 import { TableStatus } from '../../shared/enums';
@@ -35,6 +33,7 @@ import { resolveOrderItemTaxRateFallback } from '../lib/taxLocalePresets';
 import { useBillingStore } from '../stores/billing.store';
 import { ipc } from '../lib/ipc';
 import { formatCurrency, formatElapsedDuration } from '../lib/formatters';
+import { computeAutoCanvasPositions } from '../lib/tableLayout';
 import { useLocaleCurrencyIcon } from '../hooks/useLocaleCurrencyIcon';
 import TableLayout from '../components/tables/TableLayout';
 import Button from '../components/common/Button';
@@ -170,11 +169,47 @@ const Tables: React.FC = () => {
     createFloor,
     deleteFloor,
     updateFloor,
+    reorderTables,
+    resetTableOrder,
     refetch,
   } = useTables();
 
-  const [activeFloorId, setActiveFloorId] = useState<number | null>(null);
-  const [isEditMode, setIsEditMode] = useState(false);
+  const [activeFloorId, setActiveFloorIdState] = useState<number | null>(() => {
+    try {
+      const saved = localStorage.getItem('tables.activeFloorId');
+      const parsed = saved ? Number(saved) : NaN;
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const setActiveFloorId = useCallback((id: number | null) => {
+    setActiveFloorIdState(id);
+    try {
+      if (id !== null) {
+        localStorage.setItem('tables.activeFloorId', String(id));
+      } else {
+        localStorage.removeItem('tables.activeFloorId');
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+  const [layoutViewMode, setLayoutViewMode] = useState<'grid' | 'canvas'>(() => {
+    try {
+      return localStorage.getItem('tables.layoutViewMode') === 'canvas' ? 'canvas' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const handleLayoutViewModeChange = (mode: 'grid' | 'canvas') => {
+    setLayoutViewMode(mode);
+    try {
+      localStorage.setItem('tables.layoutViewMode', mode);
+    } catch {
+      // ignore
+    }
+  };
   const [tableSearch, setTableSearch] = useState('');
 
   // Right-click context menus
@@ -625,10 +660,10 @@ const Tables: React.FC = () => {
           nextNum = await ipc<number>(window.electronAPI.orders.getNextParcelNumber());
         }
       } catch {}
-      resetForTakeaway(name, nextNum);
+      resetForTakeaway(name, nextNum ?? activeParcels.length + 1);
       navigate('/billing');
     },
-    [resetForTakeaway, navigate]
+    [resetForTakeaway, navigate, activeParcels.length]
   );
 
   const handlePrintKotFromTable = useCallback(async () => {
@@ -715,8 +750,14 @@ const Tables: React.FC = () => {
     navigate('/billing?action=pay');
   }, [loadOrderIntoCart, setCustomer, setOrderType, setTable, setCurrentOrderId, navigate, settings.default_tax_rate, i18n.language]);
 
-  // Resolve active floor
-  const currentFloorId = activeFloorId ?? floors[0]?.id ?? null;
+  // Resolve active floor (prefer persisted floor when still valid)
+  const currentFloorId = useMemo(
+    () =>
+      activeFloorId !== null && floors.some((f) => f.id === activeFloorId)
+        ? activeFloorId
+        : floors[0]?.id ?? null,
+    [activeFloorId, floors]
+  );
   const currentTables = useMemo(() => {
     if (currentFloorId === null) return [];
     let list = tablesByFloor(currentFloorId);
@@ -757,17 +798,13 @@ const Tables: React.FC = () => {
     }
     lastTableClickTimeRef.current = now;
 
-    if (isEditMode) {
-      openEditTableModal(table);
-      return;
-    }
     setSelectedTable(table);
     setTableOrder(null);
     if (table.status === TableStatus.OCCUPIED) {
       fetchTableOrder(table.id);
     }
     setShowStatusModal(true);
-  }, [isEditMode, openEditTableModal, fetchTableOrder]);
+  }, [fetchTableOrder]);
 
   const handleCloseStatusModal = useCallback(() => {
     setShowStatusModal(false);
@@ -876,6 +913,40 @@ const Tables: React.FC = () => {
     }
   };
 
+  const handleTableReorder = async (orderedIds: number[]) => {
+    try {
+      await reorderTables(orderedIds);
+    } catch {
+      // error handled by hook
+    }
+  };
+
+  const handleResetOrder = async () => {
+    if (!currentFloorId) return;
+    try {
+      await resetTableOrder(currentFloorId);
+      toast.success(t('tables.orderResetSuccess', 'Table order reset to A–Z'));
+    } catch {
+      // error handled by hook
+    }
+  };
+
+  const handleAutoArrangeCanvas = async () => {
+    const positions = computeAutoCanvasPositions(currentTables);
+    if (positions.length === 0) return;
+    try {
+      await Promise.all(
+        positions.map((pos) =>
+          ipc(window.electronAPI.tables.update(pos.id, { posX: pos.posX, posY: pos.posY }))
+        )
+      );
+      await refetch();
+      toast.success(t('tables.canvasAutoArranged', 'Tables auto-arranged on canvas'));
+    } catch {
+      // ignore
+    }
+  };
+
   // --- Render ---
 
   if (loading) {
@@ -968,19 +1039,33 @@ const Tables: React.FC = () => {
             )}
           </div>
 
-          {/* Arrange Canvas Mode Toggle */}
-          <button
-            onClick={() => setIsEditMode((prev) => !prev)}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-              isEditMode
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-slate-700'
-            }`}
-            title="Toggle drag-and-drop floor plan canvas arrangement"
-          >
-            {isEditMode ? <Check size={12} strokeWidth={2.5} /> : <Move size={12} />}
-            <span>{isEditMode ? t('tables.doneArranging', 'Done') : t('tables.arrangeFloor', 'Arrange Canvas')}</span>
-          </button>
+          {/* Grid / Canvas View Switcher */}
+          <div className="inline-flex items-center p-0.5 bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-full">
+            <button
+              type="button"
+              onClick={() => handleLayoutViewModeChange('grid')}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-all ${
+                layoutViewMode === 'grid'
+                  ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs'
+                  : 'text-gray-600 dark:text-gray-300 hover:text-gray-900'
+              }`}
+              title={t('tables.gridViewTooltip', 'Ordered grid view')}
+            >
+              {t('tables.viewGrid', 'Grid')}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLayoutViewModeChange('canvas')}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-all ${
+                layoutViewMode === 'canvas'
+                  ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs'
+                  : 'text-gray-600 dark:text-gray-300 hover:text-gray-900'
+              }`}
+              title={t('tables.canvasViewTooltip', 'Freeform floor plan canvas view')}
+            >
+              {t('tables.viewCanvas', 'Canvas')}
+            </button>
+          </div>
 
           <button
             onClick={() => navigate('/qr-menu')}
@@ -1179,18 +1264,6 @@ const Tables: React.FC = () => {
                 >
                   {occupiedFloorCount}/{floorTables.length}
                 </span>
-                {isEditMode && floors.length > 1 && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteFloor(floor.id);
-                    }}
-                    className="ml-0.5 p-0.5 rounded-full hover:bg-white/20"
-                    title="Delete Floor"
-                  >
-                    <X size={10} />
-                  </button>
-                )}
               </button>
             );
           })}
@@ -1211,8 +1284,11 @@ const Tables: React.FC = () => {
             tables={currentTables}
             onTableClick={handleTableClick}
             onTableContextMenu={handleTableContextMenu}
-            isEditMode={isEditMode}
+            viewMode={layoutViewMode}
             onTableDragEnd={handleTableDragEnd}
+            onTableReorder={handleTableReorder}
+            onResetOrder={handleResetOrder}
+            onAutoArrangeCanvas={handleAutoArrangeCanvas}
             tableOrders={tableOrdersMap}
             selectedTableId={selectedTable?.id}
           />
@@ -1577,7 +1653,7 @@ const Tables: React.FC = () => {
           onContextMenu={(e) => { e.preventDefault(); setTableContextMenu(null); }}
         >
           <div
-            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[200px]"
+            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[200px] context-menu-enter"
             style={{
               left: Math.min(tableContextMenu.x, window.innerWidth - 220),
               top: Math.min(tableContextMenu.y, window.innerHeight - 280),
@@ -1695,9 +1771,9 @@ const Tables: React.FC = () => {
 
       {/* Split Bill modal */}
       {splitModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30 p-4" onClick={() => setSplitModal(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] p-4 animate-fade-in" onClick={() => setSplitModal(null)}>
           <div
-            className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-sm max-h-[80vh] flex flex-col"
+            className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-sm max-h-[80vh] flex flex-col animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             {splitModal.step === 'items' ? (
@@ -1805,7 +1881,7 @@ const Tables: React.FC = () => {
           onContextMenu={(e) => { e.preventDefault(); setFloorContextMenu(null); }}
         >
           <div
-            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[180px]"
+            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[180px] context-menu-enter"
             style={{ left: floorContextMenu.x, top: floorContextMenu.y }}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}

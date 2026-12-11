@@ -60,6 +60,8 @@ const KitchenDisplay: React.FC = () => {
   const [showCompleted, setShowCompleted] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilterKey>('all');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [freshKotIds, setFreshKotIds] = useState<Set<number>>(new Set());
+  const [exitingKotIds, setExitingKotIds] = useState<Set<number>>(new Set());
 
   // Fullscreen event listener
   useEffect(() => {
@@ -146,10 +148,25 @@ const KitchenDisplay: React.FC = () => {
     }
 
     let hasNew = false;
+    const newlyArrived: number[] = [];
     for (const id of ids) {
-      if (!seenKotIds.current.has(id)) { hasNew = true; break; }
+      if (!seenKotIds.current.has(id)) {
+        hasNew = true;
+        newlyArrived.push(id);
+      }
     }
     seenKotIds.current = ids;
+
+    if (newlyArrived.length > 0) {
+      setFreshKotIds((prev) => new Set([...prev, ...newlyArrived]));
+      window.setTimeout(() => {
+        setFreshKotIds((prev) => {
+          const next = new Set(prev);
+          for (const id of newlyArrived) next.delete(id);
+          return next;
+        });
+      }, 360);
+    }
 
     if (hasNew && soundEnabled) {
       try {
@@ -255,6 +272,18 @@ const KitchenDisplay: React.FC = () => {
   }, [filteredKOTs, statusFilter]);
 
   const handleUpdateStatus = (id: number, status: KOTStatus) => {
+    if (status === KOTStatus.SERVED) {
+      setExitingKotIds((prev) => new Set([...prev, id]));
+      window.setTimeout(() => {
+        updateKOTStatus(id, status);
+        setExitingKotIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }, 170);
+      return;
+    }
     updateKOTStatus(id, status);
   };
 
@@ -525,6 +554,8 @@ const KitchenDisplay: React.FC = () => {
                 key={kot.id}
                 kot={kot}
                 onUpdateStatus={handleUpdateStatus}
+                isFresh={freshKotIds.has(kot.id)}
+                isExiting={exitingKotIds.has(kot.id)}
               />
             ))}
           </div>

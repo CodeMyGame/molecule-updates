@@ -24,6 +24,8 @@ export interface MenuItem {
   has_variations?: boolean;
   has_addons?: boolean;
   isPinned?: boolean;
+  stockQuantity?: number | null;
+  lowStockThreshold?: number;
 }
 
 export interface Variation {
@@ -95,6 +97,8 @@ export interface CreateMenuItemDTO {
   imagePath?: string;
   sortOrder?: number;
   station?: string;
+  stockQuantity?: number | null;
+  lowStockThreshold?: number;
 }
 
 export interface UpdateMenuItemDTO {
@@ -109,6 +113,8 @@ export interface UpdateMenuItemDTO {
   imagePath?: string;
   sortOrder?: number;
   station?: string;
+  stockQuantity?: number | null;
+  lowStockThreshold?: number;
 }
 
 interface UseMenuReturn {
@@ -184,6 +190,8 @@ export function useMenu(): UseMenuReturn {
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
+    variationsCache.current.clear();
+    addonsCache.current.clear();
     try {
       const [cats, menuItems] = await Promise.all([
         ipc<MenuCategory[]>(window.electronAPI.menu.getCategories()),

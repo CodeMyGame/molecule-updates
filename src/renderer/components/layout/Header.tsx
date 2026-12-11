@@ -371,7 +371,7 @@ const Header: React.FC = () => {
               />
 
               {/* Context Dropdown Menu */}
-              <div className="fixed top-9 right-2.5 w-[380px] max-w-[92vw] bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl shadow-2xl z-[99999] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+              <div className="fixed top-9 right-2.5 w-[380px] max-w-[92vw] bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl shadow-2xl z-[99999] overflow-hidden context-menu-enter">
                 {/* Header with Title and Refresh */}
                 <div className="px-4 py-3 bg-gradient-to-r from-gray-50 to-blue-50/40 dark:from-slate-900 dark:to-slate-800 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between">
                   <div className="flex items-center gap-2">

@@ -36,6 +36,8 @@ export interface MenuItem {
   isAvailable: boolean;
   isVegetarian?: boolean;
   station?: string;
+  stockQuantity?: number | null;
+  lowStockThreshold?: number;
 }
 
 export interface Variation {

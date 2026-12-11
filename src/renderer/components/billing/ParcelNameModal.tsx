@@ -151,12 +151,12 @@ export const ParcelNameModal: React.FC<ParcelNameModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 backdrop-blur-[1.5px] p-4 animate-fade-in"
       onClick={onClose}
       onKeyDown={handleKeyDown}
     >
       <div
-        className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-[390px] overflow-hidden border border-gray-100 dark:border-gray-700 animate-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-[390px] overflow-hidden border border-gray-100 dark:border-gray-700 animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -1,5 +1,6 @@
 import i18n from './i18n';
 import { currencySymbolForLanguage } from './currencyLocale';
+import { compareTables, type SortableTable } from '../../shared/tableSort';
 
 /**
  * Formats an amount in paise using the currency symbol for the active UI language.
@@ -70,20 +71,10 @@ export function formatOrderNumber(num: string): string {
 }
 
 /**
- * Natural comparator for table names (e.g. "T1", "T2", "T3", ..., "T10").
- * Pinned tables always sort before non-pinned tables.
+ * Natural comparator for tables (honoring pinned status, custom sortOrder, then natural names e.g. "T1", "T2", "T10").
  */
-export function compareTableNames(
-  a: { name?: string | null; isPinned?: boolean },
-  b: { name?: string | null; isPinned?: boolean }
-): number {
-  if (!!a.isPinned !== !!b.isPinned) {
-    return (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
-  }
-  return (a.name || '').localeCompare(b.name || '', undefined, {
-    numeric: true,
-    sensitivity: 'base',
-  });
+export function compareTableNames(a: SortableTable, b: SortableTable): number {
+  return compareTables(a, b);
 }
 
 /**

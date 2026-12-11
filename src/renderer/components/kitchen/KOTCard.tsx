@@ -22,6 +22,8 @@ import { useSharedTicker } from '../../hooks/useSharedTimer';
 interface KOTCardProps {
   kot: KOT;
   onUpdateStatus: (id: number, status: KOTStatus) => void;
+  isFresh?: boolean;
+  isExiting?: boolean;
 }
 
 function getElapsedSeconds(createdAt: string): number {
@@ -83,7 +85,7 @@ const STATION_I18N: Record<string, string> = {
   dessert: 'kitchen.stationDessert',
 };
 
-const KOTCard: React.FC<KOTCardProps> = ({ kot, onUpdateStatus }) => {
+const KOTCard: React.FC<KOTCardProps> = ({ kot, onUpdateStatus, isFresh = false, isExiting = false }) => {
   const { t } = useTranslation();
   const now = useSharedTicker();
   const elapsedSec = useMemo(() => getElapsedSeconds(kot.createdAt), [kot.createdAt, now]);
@@ -173,6 +175,7 @@ const KOTCard: React.FC<KOTCardProps> = ({ kot, onUpdateStatus }) => {
         rounded-2xl border-2 ${urgency.border} bg-white dark:bg-slate-900 overflow-hidden
         transition-all duration-200 shadow-xs hover:shadow-md flex flex-col justify-between
         ${isNew ? 'shadow-lg shadow-blue-500/15' : ''}
+        ${isExiting ? 'kds-card-exit' : isFresh ? 'kds-card-enter' : ''}
       `}
     >
       <div>

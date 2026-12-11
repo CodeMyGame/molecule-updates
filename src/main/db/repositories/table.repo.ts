@@ -1,18 +1,13 @@
 import { getDb } from '../connection';
 import type { Table, Floor, CreateTableDTO, UpdateTableDTO } from '../../../shared/types/table.types';
 import { TableStatus } from '../../../shared/enums';
+import { compareTables } from '../../../shared/tableSort';
 
 export function compareTableNatural(
-  a: { name?: string | null; isPinned?: boolean },
-  b: { name?: string | null; isPinned?: boolean }
+  a: { name?: string | null; isPinned?: boolean; sortOrder?: number | null },
+  b: { name?: string | null; isPinned?: boolean; sortOrder?: number | null }
 ): number {
-  if (!!a.isPinned !== !!b.isPinned) {
-    return (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
-  }
-  return (a.name || '').localeCompare(b.name || '', undefined, {
-    numeric: true,
-    sensitivity: 'base',
-  });
+  return compareTables(a, b);
 }
 
 export function getAll(): (Table & { floorName: string })[] {
@@ -65,6 +60,7 @@ export function update(id: number, data: Omit<UpdateTableDTO, 'id'>): Table | un
   if (data.posY !== undefined) { fields.push('pos_y = ?'); values.push(data.posY); }
   if (data.shape !== undefined) { fields.push('shape = ?'); values.push(data.shape); }
   if (data.status !== undefined) { fields.push('status = ?'); values.push(data.status); }
+  if (data.sortOrder !== undefined) { fields.push('sort_order = ?'); values.push(data.sortOrder); }
 
   if (fields.length === 0) {
     const row = db.prepare('SELECT * FROM tables WHERE id = ?').get(id) as any;
@@ -165,7 +161,24 @@ function mapTable(row: any): Table {
     shape: row.shape,
     status: row.status as TableStatus,
     isPinned: !!row.is_pinned,
+    sortOrder: row.sort_order ?? null,
   };
+}
+
+export function reorderTables(orderedIds: number[]): void {
+  const db = getDb();
+  const stmt = db.prepare('UPDATE tables SET sort_order = ? WHERE id = ?');
+  const tx = db.transaction(() => {
+    orderedIds.forEach((id, index) => {
+      stmt.run(index, id);
+    });
+  });
+  tx();
+}
+
+export function resetTableOrder(floorId: number): void {
+  const db = getDb();
+  db.prepare('UPDATE tables SET sort_order = NULL WHERE floor_id = ?').run(floorId);
 }
 
 export function togglePin(id: number): Table | undefined {

@@ -71,7 +71,7 @@ const Modal: React.FC<ModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Overlay */}
       <div
-        className="absolute inset-0 bg-black/50 animate-fade-in"
+        className="absolute inset-0 bg-black/45 backdrop-blur-[1.5px] animate-fade-in"
         onClick={handleOverlayClick}
       />
 

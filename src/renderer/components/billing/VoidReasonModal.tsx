@@ -4,7 +4,7 @@ import { AlertTriangle, Trash2, Check, Lock, KeyRound } from 'lucide-react';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
 import { useAuthStore } from '../../stores/auth.store';
-import { MASTER_PASSWORD } from '../../lib/constants';
+import { fetchDeleteOrderPassword, getCachedDeleteOrderPassword } from '../../lib/masterPassword';
 import { ipc } from '../../lib/ipc';
 
 interface VoidReasonModalProps {
@@ -44,6 +44,7 @@ const VoidReasonModal: React.FC<VoidReasonModalProps> = ({
   const [customReason, setCustomReason] = useState('');
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [activePassword, setActivePassword] = useState<string>(() => getCachedDeleteOrderPassword());
   const [requirePassword, setRequirePassword] = useState<boolean>(() => {
     if (propRequirePassword !== undefined) return propRequirePassword;
     const cached = localStorage.getItem('require_cancel_password');
@@ -56,6 +57,10 @@ const VoidReasonModal: React.FC<VoidReasonModalProps> = ({
       setCustomReason('');
       setPassword('');
       setPasswordError('');
+
+      fetchDeleteOrderPassword()
+        .then((pwd) => setActivePassword(pwd))
+        .catch(() => setActivePassword(getCachedDeleteOrderPassword()));
 
       if (propRequirePassword !== undefined) {
         setRequirePassword(propRequirePassword);
@@ -84,9 +89,9 @@ const VoidReasonModal: React.FC<VoidReasonModalProps> = ({
     const reason = customReason.trim() ? customReason.trim() : selectedReason;
     if (!reason) return;
 
-    // Verify master password 'zblack' if password is required
+    // Verify delete/master password if password is required
     if (requirePassword) {
-      if (password.trim() !== MASTER_PASSWORD) {
+      if (password.trim() !== activePassword) {
         setPasswordError(t('reports.incorrectPassword', 'Incorrect password'));
         setPassword('');
         return;

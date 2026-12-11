@@ -19,7 +19,15 @@ export function deductForOrder(orderId: number): void {
       )
   `).all(orderId) as any[];
 
-  if (orderItems.length === 0) return;
+  // Find order items that have not yet had menu_items.stock_quantity processed
+  const menuStockPendingItems = db.prepare(`
+    SELECT oi.id, oi.menu_item_id, oi.combo_id, oi.quantity
+    FROM order_items oi
+    WHERE oi.order_id = ?
+      AND oi.menu_stock_deducted = 0
+  `).all(orderId) as any[];
+
+  if (orderItems.length === 0 && menuStockPendingItems.length === 0) return;
 
   const deductInTransaction = db.transaction(() => {
     for (const orderItem of orderItems) {
@@ -91,6 +99,46 @@ export function deductForOrder(orderId: number): void {
             );
           }
         }
+      }
+    }
+
+    // Deduct per-menu-item X stock (when menu_items.stock_quantity IS NOT NULL)
+    const getMenuItemStock = db.prepare('SELECT stock_quantity FROM menu_items WHERE id = ?');
+    const deductMenuItemStock = db.prepare(`
+      UPDATE menu_items
+      SET stock_quantity = MAX(0, stock_quantity - ?), updated_at = datetime('now')
+      WHERE id = ? AND stock_quantity IS NOT NULL
+    `);
+    const markOrderItemStockProcessed = db.prepare(
+      'UPDATE order_items SET menu_stock_deducted = ? WHERE id = ?'
+    );
+    const getComboComponents = db.prepare(
+      'SELECT menu_item_id, quantity FROM combo_items WHERE combo_id = ?'
+    );
+
+    for (const item of menuStockPendingItems) {
+      if (item.menu_item_id) {
+        const mi = getMenuItemStock.get(item.menu_item_id) as { stock_quantity: number | null } | undefined;
+        if (mi && mi.stock_quantity !== null && mi.stock_quantity !== undefined) {
+          const deductedQty = Math.min(item.quantity, Math.max(0, Number(mi.stock_quantity)));
+          deductMenuItemStock.run(item.quantity, item.menu_item_id);
+          markOrderItemStockProcessed.run(deductedQty > 0 ? deductedQty : -1, item.id);
+        } else {
+          markOrderItemStockProcessed.run(-1, item.id);
+        }
+      } else if (item.combo_id) {
+        const comps = getComboComponents.all(item.combo_id) as { menu_item_id: number; quantity: number }[];
+        let anyLimited = false;
+        for (const comp of comps) {
+          const mi = getMenuItemStock.get(comp.menu_item_id) as { stock_quantity: number | null } | undefined;
+          if (mi && mi.stock_quantity !== null && mi.stock_quantity !== undefined) {
+            anyLimited = true;
+            deductMenuItemStock.run(comp.quantity * item.quantity, comp.menu_item_id);
+          }
+        }
+        markOrderItemStockProcessed.run(anyLimited ? item.quantity : -1, item.id);
+      } else {
+        markOrderItemStockProcessed.run(-1, item.id);
       }
     }
   });

@@ -15,6 +15,7 @@ export interface Table {
   shape: string;
   status: TableStatus;
   isPinned?: boolean;
+  sortOrder?: number | null;
 }
 
 export interface CreateTableDTO {
@@ -35,4 +36,5 @@ export interface UpdateTableDTO {
   posY?: number;
   shape?: string;
   status?: TableStatus;
+  sortOrder?: number | null;
 }

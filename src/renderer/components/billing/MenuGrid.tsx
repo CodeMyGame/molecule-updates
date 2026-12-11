@@ -1,9 +1,10 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, CircleDot, Loader2, TrendingUp, Star, Plus, Settings, Pencil, Trash2, Pin } from 'lucide-react';
+import { Search, CircleDot, Loader2, TrendingUp, Star, Plus, Settings, Pencil, Trash2, Pin, Package, Infinity as InfinityIcon, RefreshCw } from 'lucide-react';
 import type { MenuCategory, MenuItem, Variation, Addon, AddonGroup } from '../../hooks/useMenu';
 import { formatCurrency } from '../../lib/formatters';
 import { ipc } from '../../lib/ipc';
+import { hasLimitedStock, isItemLowStock, isItemOutOfStock, validateLimitedStock } from '../../lib/menuStock';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
 import { useMenuTranslations } from '../../hooks/useMenuTranslations';
@@ -26,6 +27,7 @@ interface MenuGridProps {
   viewMode?: 'grid' | 'list';
   onItemAdded?: () => void;
   invalidateItemCache?: (itemId: number) => void;
+  onRefreshMenu?: () => void | Promise<void>;
 }
 
 const MenuGrid: React.FC<MenuGridProps> = ({
@@ -45,6 +47,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
   viewMode = 'grid',
   onItemAdded,
   invalidateItemCache,
+  onRefreshMenu,
 }) => {
   const [variationModal, setVariationModal] = useState<{
     item: MenuItem;
@@ -60,7 +63,14 @@ const MenuGrid: React.FC<MenuGridProps> = ({
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
   const [showFavorites, setShowFavorites] = useState(false);
   const [showAddItemDialog, setShowAddItemDialog] = useState(false);
-  const [addItemForm, setAddItemForm] = useState({ name: '', basePrice: '', isVeg: true });
+  const [addItemForm, setAddItemForm] = useState({
+    name: '',
+    basePrice: '',
+    isVeg: true,
+    stockMode: 'unlimited' as 'unlimited' | 'limited',
+    stockQuantity: '',
+    lowStockThreshold: '5',
+  });
   const [addItemLoading, setAddItemLoading] = useState(false);
   const [showAddCategoryDialog, setShowAddCategoryDialog] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -333,6 +343,42 @@ const MenuGrid: React.FC<MenuGridProps> = ({
   const [editPriceItem, setEditPriceItem] = useState<MenuItem | null>(null);
   const [editPriceValue, setEditPriceValue] = useState('');
   const [savingPrice, setSavingPrice] = useState(false);
+  const [lastTappedId, setLastTappedId] = useState<number | null>(null);
+  const tapFlashTimerRef = useRef<number | null>(null);
+  const [editStockItem, setEditStockItem] = useState<MenuItem | null>(null);
+  const [editStockForm, setEditStockForm] = useState({
+    stockMode: 'unlimited' as 'unlimited' | 'limited',
+    stockQuantity: '',
+    lowStockThreshold: '5',
+  });
+  const [savingStock, setSavingStock] = useState(false);
+  const editStockValidation = editStockForm.stockMode === 'limited'
+    ? validateLimitedStock(editStockForm.stockQuantity, editStockForm.lowStockThreshold)
+    : { valid: true };
+  const quickAddStockValidation = addItemForm.stockMode === 'limited'
+    ? validateLimitedStock(addItemForm.stockQuantity, addItemForm.lowStockThreshold)
+    : { valid: true };
+  const handleSaveItemStock = async () => {
+    if (!editStockItem) return;
+    if (editStockForm.stockMode === 'limited' && !editStockValidation.valid) return;
+    setSavingStock(true);
+    try {
+      const stockQuantity = editStockForm.stockMode === 'limited'
+        ? editStockValidation.stockQuantity!
+        : null;
+      const lowStockThreshold = editStockForm.stockMode === 'limited'
+        ? editStockValidation.lowStockThreshold!
+        : 5;
+      await ipc(window.electronAPI.menu.updateItem(editStockItem.id, { stockQuantity, lowStockThreshold }));
+      invalidateItemCache?.(editStockItem.id);
+      setEditStockItem(null);
+      onItemAdded?.();
+    } catch (err) {
+      console.error('Failed to update stock', err);
+    } finally {
+      setSavingStock(false);
+    }
+  };
   const handleSaveItemPrice = async () => {
     if (!editPriceItem || !editPriceValue) return;
     setSavingPrice(true);
@@ -425,17 +471,33 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
   const handleQuickAddItem = async () => {
     if (!addItemForm.name.trim() || !addItemForm.basePrice) return;
+    if (addItemForm.stockMode === 'limited' && !quickAddStockValidation.valid) return;
     setAddItemLoading(true);
     try {
+      const stockQuantity = addItemForm.stockMode === 'limited'
+        ? quickAddStockValidation.stockQuantity!
+        : null;
+      const lowStockThreshold = addItemForm.stockMode === 'limited'
+        ? quickAddStockValidation.lowStockThreshold!
+        : 5;
       await ipc(window.electronAPI.menu.createItem({
         name: addItemForm.name.trim(),
         basePrice: Math.round(parseFloat(addItemForm.basePrice) * 100),
         categoryId: selectedCategoryId ?? categories[0]?.id ?? null,
         isVeg: addItemForm.isVeg,
         isAvailable: true,
+        stockQuantity,
+        lowStockThreshold,
       }));
       setShowAddItemDialog(false);
-      setAddItemForm({ name: '', basePrice: '', isVeg: true });
+      setAddItemForm({
+        name: '',
+        basePrice: '',
+        isVeg: true,
+        stockMode: 'unlimited',
+        stockQuantity: '',
+        lowStockThreshold: '5',
+      });
       onItemAdded?.();
     } catch (err: any) {
       console.error('Failed to create item', err);
@@ -462,14 +524,32 @@ const MenuGrid: React.FC<MenuGridProps> = ({
   const { getName } = useMenuTranslations(items);
   const { t } = useTranslation();
 
-  useEffect(() => {
-    ipc<number[]>(window.electronAPI.menu.getTopSellingIds(10))
-      .then((ids) => setTopSellingIds(ids ?? []))
-      .catch(() => {});
-    ipc<number[]>(window.electronAPI.favorites.getAll())
-      .then((ids) => setFavoriteIds(ids ?? []))
-      .catch(() => {});
+  const [isRefreshingMenu, setIsRefreshingMenu] = useState(false);
+
+  const fetchMenuMetadata = useCallback(async () => {
+    await Promise.all([
+      ipc<number[]>(window.electronAPI.menu.getTopSellingIds(10))
+        .then((ids) => setTopSellingIds(ids ?? []))
+        .catch(() => {}),
+      ipc<number[]>(window.electronAPI.favorites.getAll())
+        .then((ids) => setFavoriteIds(ids ?? []))
+        .catch(() => {}),
+    ]);
   }, []);
+
+  useEffect(() => {
+    void fetchMenuMetadata();
+  }, [fetchMenuMetadata]);
+
+  const handleRefreshMenu = useCallback(async () => {
+    if (!onRefreshMenu || isRefreshingMenu) return;
+    setIsRefreshingMenu(true);
+    try {
+      await Promise.all([Promise.resolve(onRefreshMenu()), fetchMenuMetadata()]);
+    } finally {
+      setIsRefreshingMenu(false);
+    }
+  }, [onRefreshMenu, isRefreshingMenu, fetchMenuMetadata]);
 
   const openCustomizeModal = useCallback(
     async (item: MenuItem) => {
@@ -500,6 +580,13 @@ const MenuGrid: React.FC<MenuGridProps> = ({
     async (item: MenuItem) => {
       if (clickedItemsRef.current.has(item.id)) return;
       clickedItemsRef.current.add(item.id);
+      setLastTappedId(item.id);
+      if (tapFlashTimerRef.current !== null) {
+        window.clearTimeout(tapFlashTimerRef.current);
+      }
+      tapFlashTimerRef.current = window.setTimeout(() => {
+        setLastTappedId((curr) => (curr === item.id ? null : curr));
+      }, 280);
       setLoadingItem(item.id);
       try {
         // Always fetch — the has_variations/has_addons flags on `item` come from a snapshot
@@ -679,8 +766,8 @@ const MenuGrid: React.FC<MenuGridProps> = ({
       {/* Right content area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Search bar */}
-        <div data-tour="menu-search" className={compact ? 'px-3 pt-2 pb-1' : 'px-4 pt-4 pb-2'}>
-          <div className="relative">
+        <div data-tour="menu-search" className={`${compact ? 'px-3 pt-2 pb-1' : 'px-4 pt-4 pb-2'} flex items-center gap-1.5`}>
+          <div className="relative flex-1 min-w-0">
             <Search
               size={compact ? 14 : 18}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
@@ -697,6 +784,23 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                 pr-4`}
             />
           </div>
+          {onRefreshMenu && (
+            <button
+              type="button"
+              onClick={() => void handleRefreshMenu()}
+              disabled={isRefreshingMenu || loading}
+              title={t('menu.refreshMenuItems', 'Refresh menu items')}
+              aria-label={t('menu.refreshMenuItems', 'Refresh menu items')}
+              className={`flex items-center justify-center shrink-0 rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors disabled:opacity-50 ${
+                compact ? 'w-7 h-7' : 'w-10 h-10'
+              }`}
+            >
+              <RefreshCw
+                size={compact ? 13 : 16}
+                className={isRefreshingMenu ? 'animate-spin text-blue-600' : ''}
+              />
+            </button>
+          )}
         </div>
 
         {!externalVegFilter && (
@@ -796,20 +900,30 @@ const MenuGrid: React.FC<MenuGridProps> = ({
           }
           if (viewMode === 'list') {
             return (
-              <div className="columns-2 xl:columns-3 2xl:columns-4 gap-1">
+              <div
+                key={`list-${selectedCategoryId ?? 'all'}-${showFavorites}-${showTopSelling}`}
+                className="columns-2 xl:columns-3 2xl:columns-4 gap-1 menu-grid-enter"
+              >
                 {displayItems.map((item) => {
-                  const isAvailable = item.isAvailable !== false;
+                  const isOutOfStock = isItemOutOfStock(item);
+                  const isAvailable = !isOutOfStock;
+                  const limitedStock = hasLimitedStock(item);
+                  const isLowStock = isItemLowStock(item);
+                  const isTapped = lastTappedId === item.id;
                   return (
                     <button
                       key={item.id}
                       onClick={() => isAvailable && handleItemClick(item)}
+                      onContextMenu={(e) => { e.preventDefault(); openItemContextMenu(e, item); }}
                       disabled={!isAvailable || loadingItem === item.id}
                       className={`menu-item-card relative w-full flex items-center gap-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700
                         rounded-lg px-2 py-[5px] text-left transition-all duration-100
                         hover:border-blue-400 dark:hover:border-blue-400 hover:bg-blue-50/80 dark:hover:bg-gray-750 active:scale-[0.98]
                         focus:outline-none focus:ring-1 focus:ring-blue-300 dark:focus:ring-blue-500
                         disabled:opacity-50 disabled:cursor-not-allowed select-none mb-0.5 break-inside-avoid
-                        ${!isAvailable ? 'opacity-50 bg-gray-100 dark:bg-gray-800/50' : ''}`}
+                        ${isTapped ? 'menu-tap-flash' : ''}
+                        ${isLowStock ? 'animate-low-stock-blink' : ''}
+                        ${!isAvailable && !isLowStock ? 'opacity-50 bg-gray-100 dark:bg-gray-800/50' : ''}`}
                     >
                       {item.isVeg ? (
                         <div className="flex-shrink-0 w-2.5 h-2.5 border-[1.5px] border-green-600 rounded-sm flex items-center justify-center">
@@ -823,6 +937,17 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                       <span className="flex-1 font-medium text-gray-900 dark:text-gray-100 text-[11px] leading-tight truncate">
                         {getName(item)}
                       </span>
+                      {limitedStock && (
+                        <span
+                          className={`flex-shrink-0 px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                            isLowStock
+                              ? 'bg-red-600 text-white animate-pulse'
+                              : 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
+                          }`}
+                        >
+                          {t('menu.stockLeftShort', { count: item.stockQuantity ?? 0, defaultValue: '{{count}} left' })}
+                        </span>
+                      )}
                       {!isAvailable && (
                         <span className="px-1.5 py-0.2 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[9px] font-bold">
                           {t('menu.stock86', 'Out of Stock')}
@@ -849,9 +974,16 @@ const MenuGrid: React.FC<MenuGridProps> = ({
             );
           }
           return (
-          <div className={`grid ${compact ? 'grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-1.5' : 'grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2'}`}>
+          <div
+            key={`grid-${selectedCategoryId ?? 'all'}-${showFavorites}-${showTopSelling}`}
+            className={`grid menu-grid-enter ${compact ? 'grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-1.5' : 'grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2'}`}
+          >
             {displayItems.map((item) => {
-              const isAvailable = item.isAvailable !== false;
+              const isOutOfStock = isItemOutOfStock(item);
+              const isAvailable = !isOutOfStock;
+              const limitedStock = hasLimitedStock(item);
+              const isLowStock = isItemLowStock(item);
+              const isTapped = lastTappedId === item.id;
               return (
               <button
                 key={item.id}
@@ -864,7 +996,9 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                   focus:outline-none focus:ring-2 focus:ring-blue-300 dark:focus:ring-blue-500
                   disabled:opacity-50 disabled:cursor-not-allowed select-none
                   ${compact ? 'p-2 min-h-[68px]' : 'p-2.5 min-h-[80px]'}
-                  ${!isAvailable ? 'opacity-50 bg-gray-50/80 dark:bg-gray-800/40' : ''}`}
+                  ${isTapped ? 'menu-tap-flash' : ''}
+                  ${isLowStock ? 'animate-low-stock-blink' : ''}
+                  ${!isAvailable && !isLowStock ? 'opacity-50 bg-gray-50/80 dark:bg-gray-800/40' : ''}`}
               >
                 {/* Veg / Non-veg indicator */}
                 <div className={`absolute ${compact ? 'top-1 right-1' : 'top-1.5 right-1.5'}`}>
@@ -897,6 +1031,18 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
                 {item.shortCode && !compact && (
                   <span className="text-[9px] text-gray-400 dark:text-gray-500 mt-0.5">{item.shortCode}</span>
+                )}
+
+                {limitedStock && (
+                  <span
+                    className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold leading-none mt-1 ${
+                      isLowStock
+                        ? 'bg-red-600 text-white animate-pulse'
+                        : 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
+                    }`}
+                  >
+                    {t('menu.stockLeftShort', { count: item.stockQuantity ?? 0, defaultValue: '{{count}} left' })}
+                  </span>
                 )}
 
                 <div className={`mt-auto flex items-center justify-between w-full ${compact ? 'pt-1' : 'pt-1.5'}`}>
@@ -1318,7 +1464,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
           onContextMenu={(e) => { e.preventDefault(); setItemContextMenu(null); }}
         >
           <div
-            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[200px]"
+            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[200px] context-menu-enter"
             style={{ left: itemContextMenu.x, top: itemContextMenu.y }}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
@@ -1348,6 +1494,23 @@ const MenuGrid: React.FC<MenuGridProps> = ({
             >
               <Pencil size={14} className="text-gray-500" />
               {t('menuEdit.editPrice')}
+            </button>
+            <button
+              onClick={() => {
+                const item = itemContextMenu.item;
+                const limited = hasLimitedStock(item);
+                setItemContextMenu(null);
+                setEditStockItem(item);
+                setEditStockForm({
+                  stockMode: limited ? 'limited' : 'unlimited',
+                  stockQuantity: limited ? String(item.stockQuantity) : '',
+                  lowStockThreshold: String(item.lowStockThreshold ?? 5),
+                });
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              <Package size={14} className="text-gray-500" />
+              {t('menu.editStock', 'Edit Stock')}
             </button>
             <button
               onClick={() => {
@@ -1413,7 +1576,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
           onContextMenu={(e) => { e.preventDefault(); setCategoryContextMenu(null); }}
         >
           <div
-            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[180px]"
+            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[180px] context-menu-enter"
             style={{ left: categoryContextMenu.x, top: categoryContextMenu.y }}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
@@ -1453,8 +1616,8 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Delete Item Confirmation */}
       {deleteItemConfirm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setDeleteItemConfirm(null)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setDeleteItemConfirm(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-2">{t('menuEdit.deleteItem')}</h3>
             <p className="text-sm text-gray-600 mb-4">
               {t('menuEdit.deleteItemConfirm', { name: deleteItemConfirm.name })}
@@ -1483,8 +1646,8 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Delete Category Confirmation */}
       {deleteCategoryConfirm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setDeleteCategoryConfirm(null)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setDeleteCategoryConfirm(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-2">{t('menuEdit.deleteCategory')}</h3>
             <p className="text-sm text-gray-600 mb-4">
               {t('menuEdit.deleteCategoryConfirm', { name: deleteCategoryConfirm.name })}
@@ -1523,8 +1686,8 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Rename Category Dialog */}
       {editCategoryDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setEditCategoryDialog(null)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditCategoryDialog(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('menuEdit.renameCategoryTitle')}</h3>
             <input
               autoFocus
@@ -1550,8 +1713,8 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Edit Price Dialog */}
       {editPriceItem && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setEditPriceItem(null)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditPriceItem(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-1">{t('menuEdit.editPrice')}</h3>
             <p className="text-xs text-gray-500 mb-4">{editPriceItem.name}</p>
             <input
@@ -1581,10 +1744,98 @@ const MenuGrid: React.FC<MenuGridProps> = ({
         </div>
       )}
 
+      {/* Edit Stock Dialog */}
+      {editStockItem && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditStockItem(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-sm font-semibold text-gray-900 mb-1">{t('menu.editStock', 'Edit Stock')}</h3>
+            <p className="text-xs text-gray-500 mb-3">{editStockItem.name}</p>
+            <div className="space-y-3 mb-4">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditStockForm((f) => ({ ...f, stockMode: 'unlimited' }))}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                    editStockForm.stockMode === 'unlimited'
+                      ? 'border-blue-500 bg-blue-50 text-blue-700'
+                      : 'border-gray-200 text-gray-600'
+                  }`}
+                >
+                  <InfinityIcon size={13} />
+                  {t('menu.stockUnlimited', 'Unlimited')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditStockForm((f) => ({ ...f, stockMode: 'limited' }))}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                    editStockForm.stockMode === 'limited'
+                      ? 'border-blue-500 bg-blue-50 text-blue-700'
+                      : 'border-gray-200 text-gray-600'
+                  }`}
+                >
+                  <Package size={13} />
+                  {t('menu.stockLimited', 'X Stock')}
+                </button>
+              </div>
+              {editStockForm.stockMode === 'limited' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                      {t('menu.stockQuantityLabel', 'Stock Quantity')}
+                    </label>
+                    <input
+                      autoFocus
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={editStockForm.stockQuantity}
+                      onChange={(e) => setEditStockForm((f) => ({ ...f, stockQuantity: e.target.value }))}
+                      placeholder="0"
+                      className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                      {t('menu.lowStockThresholdLabel', 'Low Threshold')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={editStockForm.lowStockThreshold}
+                      onChange={(e) => setEditStockForm((f) => ({ ...f, lowStockThreshold: e.target.value }))}
+                      placeholder="5"
+                      className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+                    />
+                  </div>
+                  {editStockValidation.error === 'threshold' && (
+                    <p className="col-span-2 text-[11px] font-semibold text-rose-600">
+                      {t('menu.stockMustExceedThreshold', 'Stock quantity must be greater than the low stock threshold.')}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setEditStockItem(null)} className="flex-1 px-3 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors">
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={handleSaveItemStock}
+                disabled={savingStock || !editStockValidation.valid}
+                className="flex-1 px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {savingStock ? t('common.saving') : t('common.save')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Add Category Dialog */}
       {showAddCategoryDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setShowAddCategoryDialog(false)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-72 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowAddCategoryDialog(false)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-72 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('menuEdit.addCategory')}</h3>
             <input
               autoFocus
@@ -1613,8 +1864,8 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Quick Add Item Dialog */}
       {showAddItemDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30" onClick={() => setShowAddItemDialog(false)}>
-          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowAddItemDialog(false)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('menuEdit.addMenuItem')}</h3>
             <div className="space-y-3">
               <div>
@@ -1654,6 +1905,60 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                   <span className="w-2 h-2 rounded-full bg-red-500" /> {t('common.nonVeg')}
                 </button>
               </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1.5">{t('menu.totalStock', 'Total Stock')}</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAddItemForm((f) => ({ ...f, stockMode: 'unlimited' }))}
+                    className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      addItemForm.stockMode === 'unlimited'
+                        ? 'border-blue-500 bg-blue-50 text-blue-700'
+                        : 'border-gray-200 text-gray-500'
+                    }`}
+                  >
+                    <InfinityIcon size={12} /> {t('menu.stockUnlimited', 'Unlimited')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAddItemForm((f) => ({ ...f, stockMode: 'limited' }))}
+                    className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      addItemForm.stockMode === 'limited'
+                        ? 'border-blue-500 bg-blue-50 text-blue-700'
+                        : 'border-gray-200 text-gray-500'
+                    }`}
+                  >
+                    <Package size={12} /> {t('menu.stockLimited', 'X Stock')}
+                  </button>
+                </div>
+                {addItemForm.stockMode === 'limited' && (
+                  <div className="grid grid-cols-2 gap-2 mt-2">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={addItemForm.stockQuantity}
+                      onChange={(e) => setAddItemForm((f) => ({ ...f, stockQuantity: e.target.value }))}
+                      placeholder={t('menu.stockQuantityLabel', 'Stock Quantity')}
+                      className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-300"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={addItemForm.lowStockThreshold}
+                      onChange={(e) => setAddItemForm((f) => ({ ...f, lowStockThreshold: e.target.value }))}
+                      placeholder={t('menu.lowStockThresholdLabel', 'Threshold (5)')}
+                      className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-300"
+                    />
+                    {quickAddStockValidation.error === 'threshold' && (
+                      <p className="col-span-2 text-[11px] font-semibold text-rose-600">
+                        {t('menu.stockMustExceedThreshold', 'Stock quantity must be greater than the low stock threshold.')}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
             <div className="flex gap-2 mt-5">
               <button onClick={() => setShowAddItemDialog(false)} className="flex-1 px-3 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors">
@@ -1661,7 +1966,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
               </button>
               <button
                 onClick={handleQuickAddItem}
-                disabled={addItemLoading || !addItemForm.name.trim() || !addItemForm.basePrice}
+                disabled={addItemLoading || !addItemForm.name.trim() || !addItemForm.basePrice || !quickAddStockValidation.valid}
                 className="flex-1 px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {addItemLoading ? t('common.adding') : t('menuEdit.addItem')}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2,
   Receipt,
@@ -97,7 +97,11 @@ import { WHATSAPP_FEATURE_ENABLED } from '../../shared/featureFlags';
 import PrinterSettings from '../components/settings/PrinterSettings';
 import { useUIStore } from '../stores/ui.store';
 import { useDaySessionStore } from '../stores/daySession.store';
-import { MASTER_PASSWORD } from '../lib/constants';
+import {
+  DELETE_ORDER_PASSWORD_KEY,
+  cacheDeleteOrderPassword,
+  fetchDeleteOrderPassword,
+} from '../lib/masterPassword';
 
 type SettingsSection = 'restaurant' | 'tax' | 'printer' | 'billing' | 'offers' | 'backup' | 'cloud' | 'day_session' | 'license' | 'refer_and_earn' | 'language' | 'appearance' | 'coins' | 'kitchen_network' | 'waiter_network' | 'qr_menu_settings' | 'system_update';
 
@@ -140,6 +144,7 @@ const SETTING_KEYS = [
   'round_off',
   'enable_cash_calculator',
   'require_cancel_password',
+  DELETE_ORDER_PASSWORD_KEY,
   'auto_print_bill',
   'bill_center_print',
   'printer_bill',
@@ -205,7 +210,17 @@ const Settings: React.FC = () => {
 
   const currentTheme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
+  const reducedMotion = useUIStore((s) => s.reducedMotion);
+  const setReducedMotion = useUIStore((s) => s.setReducedMotion);
   const [activeSection, setActiveSection] = useState<SettingsSection>('restaurant');
+  const location = useLocation();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const sec = params.get('section') as SettingsSection | null;
+    if (sec && SECTION_DEFS.some((s) => s.key === sec)) {
+      setActiveSection(sec);
+    }
+  }, [location.search]);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [restFormDirty, setRestFormDirty] = useState(false);
@@ -683,7 +698,8 @@ const Settings: React.FC = () => {
   };
 
   const handleConfirmDisableCancelPassword = async () => {
-    if (disableCancelPasswordInput.trim() !== MASTER_PASSWORD) {
+    const activePassword = await fetchDeleteOrderPassword();
+    if (disableCancelPasswordInput.trim() !== activePassword) {
       setDisableCancelPasswordError(t('reports.incorrectPassword', 'Incorrect password'));
       setDisableCancelPasswordInput('');
       return;
@@ -698,6 +714,89 @@ const Settings: React.FC = () => {
       toast.success(t('settingsPage.cancelPasswordDisabled', 'Cancellation password check disabled'));
     } catch (err: any) {
       setDisableCancelPasswordError(err?.message ?? 'Failed to update setting');
+    }
+  };
+
+  // Change delete/master order password modal state
+  const [showChangeDeletePasswordModal, setShowChangeDeletePasswordModal] = useState(false);
+  const [currentDeletePasswordInput, setCurrentDeletePasswordInput] = useState('');
+  const [newDeletePasswordInput, setNewDeletePasswordInput] = useState('');
+  const [confirmDeletePasswordInput, setConfirmDeletePasswordInput] = useState('');
+  const [changeDeletePasswordError, setChangeDeletePasswordError] = useState('');
+  const [showCurrentDeletePwd, setShowCurrentDeletePwd] = useState(false);
+  const [showNewDeletePwd, setShowNewDeletePwd] = useState(false);
+  const [showConfirmDeletePwd, setShowConfirmDeletePwd] = useState(false);
+  const [isSavingDeletePassword, setIsSavingDeletePassword] = useState(false);
+
+  const resetChangeDeletePasswordModal = () => {
+    setShowChangeDeletePasswordModal(false);
+    setCurrentDeletePasswordInput('');
+    setNewDeletePasswordInput('');
+    setConfirmDeletePasswordInput('');
+    setChangeDeletePasswordError('');
+    setShowCurrentDeletePwd(false);
+    setShowNewDeletePwd(false);
+    setShowConfirmDeletePwd(false);
+  };
+
+  const handleOpenChangeDeletePasswordModal = () => {
+    setCurrentDeletePasswordInput('');
+    setNewDeletePasswordInput('');
+    setConfirmDeletePasswordInput('');
+    setChangeDeletePasswordError('');
+    setShowCurrentDeletePwd(false);
+    setShowNewDeletePwd(false);
+    setShowConfirmDeletePwd(false);
+    setShowChangeDeletePasswordModal(true);
+  };
+
+  const handleConfirmChangeDeletePassword = async () => {
+    const currentTrimmed = currentDeletePasswordInput.trim();
+    const newTrimmed = newDeletePasswordInput.trim();
+    const confirmTrimmed = confirmDeletePasswordInput.trim();
+
+    if (!currentTrimmed) {
+      setChangeDeletePasswordError(
+        t('settingsPage.currentPasswordRequired', 'Please enter the current password')
+      );
+      return;
+    }
+
+    const activePassword = await fetchDeleteOrderPassword();
+    if (currentTrimmed !== activePassword) {
+      setChangeDeletePasswordError(t('reports.incorrectPassword', 'Incorrect password'));
+      return;
+    }
+
+    if (newTrimmed.length < 4) {
+      setChangeDeletePasswordError(
+        t('settingsPage.deletePasswordMinLength', 'New password must be at least 4 characters')
+      );
+      return;
+    }
+
+    if (newTrimmed !== confirmTrimmed) {
+      setChangeDeletePasswordError(
+        t('settingsPage.passwordsDoNotMatch', 'New passwords do not match')
+      );
+      return;
+    }
+
+    setIsSavingDeletePassword(true);
+    try {
+      await setSetting(DELETE_ORDER_PASSWORD_KEY, newTrimmed);
+      cacheDeleteOrderPassword(newTrimmed);
+      resetChangeDeletePasswordModal();
+      toast.success(
+        t('settingsPage.deleteOrderPasswordUpdated', 'Delete order password updated')
+      );
+    } catch (err: any) {
+      setChangeDeletePasswordError(
+        err?.message ??
+          t('settingsPage.deleteOrderPasswordSaveFailed', 'Failed to update delete order password')
+      );
+    } finally {
+      setIsSavingDeletePassword(false);
     }
   };
 
@@ -1084,6 +1183,40 @@ const Settings: React.FC = () => {
               <ToggleLeft size={32} className="text-gray-400" />
             )}
           </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 p-4 bg-gray-50 rounded-lg">
+          <div>
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-medium text-gray-700">
+                {t('settingsPage.deleteOrderPasswordTitle', 'Delete Order Password')}
+              </p>
+              {settings.delete_order_password?.trim() ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-green-100 text-green-700">
+                  <ShieldCheck size={11} />
+                  {t('settingsPage.customPasswordSet', 'Custom')}
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-200 text-gray-600">
+                  {t('settingsPage.defaultPasswordBadge', 'Default')}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-gray-500 mt-0.5">
+              {t(
+                'settingsPage.deleteOrderPasswordDesc',
+                'Password required to delete orders in Reports and authorize order cancellations'
+              )}
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<KeyRound size={14} />}
+            onClick={handleOpenChangeDeletePasswordModal}
+          >
+            {t('settingsPage.changePasswordBtn', 'Change Password')}
+          </Button>
         </div>
 
         <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
@@ -3457,6 +3590,61 @@ const Settings: React.FC = () => {
             </div>
           </button>
         </div>
+
+        {/* Animations & Transitions preference */}
+        <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
+          <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-1">
+            {t('settings.animationsTitle', 'Animations & Transitions')}
+          </h4>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+            {t('settings.animationsDesc', 'Control page transitions, panel fades, and micro-animations across the app.')}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+            <button
+              type="button"
+              onClick={() => setReducedMotion(false)}
+              className={`p-3.5 rounded-xl border-2 transition-all text-left flex items-center gap-3 ${
+                !reducedMotion
+                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 ring-1 ring-blue-500'
+                  : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-lg bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-300 flex items-center justify-center shrink-0">
+                <Sparkles size={18} />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                  {t('settings.animationsSmooth', 'Smooth (Recommended)')}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {t('settings.animationsSmoothDesc', 'Fluid transitions for navigation, modals, and cart updates')}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setReducedMotion(true)}
+              className={`p-3.5 rounded-xl border-2 transition-all text-left flex items-center gap-3 ${
+                reducedMotion
+                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 ring-1 ring-blue-500'
+                  : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 flex items-center justify-center shrink-0">
+                <Zap size={18} />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                  {t('settings.animationsReduced', 'Reduced / Instant')}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {t('settings.animationsReducedDesc', 'Minimize motion for low-power hardware or personal preference')}
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
       </div>
     );
   };
@@ -3663,6 +3851,144 @@ const Settings: React.FC = () => {
               </p>
             )}
           </div>
+        </div>
+      </Modal>
+    );
+  };
+
+  const renderChangeDeletePasswordModal = () => {
+    const canSubmit =
+      !isSavingDeletePassword &&
+      currentDeletePasswordInput.trim().length > 0 &&
+      newDeletePasswordInput.trim().length > 0 &&
+      confirmDeletePasswordInput.trim().length > 0;
+
+    const fields = [
+      {
+        id: 'current-delete-password',
+        label: t('settingsPage.currentPasswordLabel', 'Current Password'),
+        placeholder: t('settingsPage.currentPasswordPlaceholder', 'Enter current password'),
+        value: currentDeletePasswordInput,
+        onChange: setCurrentDeletePasswordInput,
+        visible: showCurrentDeletePwd,
+        onToggleVisible: () => setShowCurrentDeletePwd((v) => !v),
+        autoFocus: true,
+      },
+      {
+        id: 'new-delete-password',
+        label: t('settingsPage.newPasswordLabel', 'New Password'),
+        placeholder: t('settingsPage.newPasswordPlaceholder', 'Minimum 4 characters'),
+        value: newDeletePasswordInput,
+        onChange: setNewDeletePasswordInput,
+        visible: showNewDeletePwd,
+        onToggleVisible: () => setShowNewDeletePwd((v) => !v),
+        autoFocus: false,
+      },
+      {
+        id: 'confirm-delete-password',
+        label: t('settingsPage.confirmNewPasswordLabel', 'Confirm New Password'),
+        placeholder: t('settingsPage.confirmNewPasswordPlaceholder', 'Re-enter new password'),
+        value: confirmDeletePasswordInput,
+        onChange: setConfirmDeletePasswordInput,
+        visible: showConfirmDeletePwd,
+        onToggleVisible: () => setShowConfirmDeletePwd((v) => !v),
+        autoFocus: false,
+      },
+    ];
+
+    return (
+      <Modal
+        isOpen={showChangeDeletePasswordModal}
+        onClose={resetChangeDeletePasswordModal}
+        title={t('settingsPage.changeDeletePasswordModalTitle', 'Change Delete Order Password')}
+        size="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={resetChangeDeletePasswordModal}
+              disabled={isSavingDeletePassword}
+            >
+              {t('common.cancel', 'Cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={
+                isSavingDeletePassword ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Save size={14} />
+                )
+              }
+              disabled={!canSubmit}
+              onClick={() => void handleConfirmChangeDeletePassword()}
+            >
+              {t('settingsPage.updatePasswordBtn', 'Update Password')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-start gap-2.5">
+            <Lock size={17} className="text-blue-600 shrink-0 mt-0.5" />
+            <p className="text-xs text-blue-900">
+              {t(
+                'settingsPage.changeDeletePasswordHint',
+                'This password is required when deleting orders in Reports and authorizing order or item cancellations.'
+              )}
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            {fields.map((field) => (
+              <div key={field.id}>
+                <label
+                  htmlFor={field.id}
+                  className="block text-xs font-semibold text-gray-700 mb-1"
+                >
+                  {field.label}
+                </label>
+                <div className="relative">
+                  <KeyRound size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    id={field.id}
+                    type={field.visible ? 'text' : 'password'}
+                    value={field.value}
+                    onChange={(e) => {
+                      field.onChange(e.target.value);
+                      if (changeDeletePasswordError) setChangeDeletePasswordError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && canSubmit) {
+                        e.preventDefault();
+                        void handleConfirmChangeDeletePassword();
+                      }
+                    }}
+                    placeholder={field.placeholder}
+                    autoFocus={field.autoFocus}
+                    className="w-full pl-9 pr-9 py-2 text-sm font-medium border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-blue-500 bg-white text-gray-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={field.onToggleVisible}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    tabIndex={-1}
+                  >
+                    {field.visible ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {changeDeletePasswordError && (
+            <p className="text-xs text-red-600 font-medium flex items-center gap-1">
+              <AlertCircle size={13} className="shrink-0" />
+              {changeDeletePasswordError}
+            </p>
+          )}
         </div>
       </Modal>
     );
@@ -3911,6 +4237,9 @@ const Settings: React.FC = () => {
 
       {/* Disable cancellation password check modal */}
       {renderDisableCancelPasswordModal()}
+
+      {/* Change delete/master order password modal */}
+      {renderChangeDeletePasswordModal()}
     </div>
   );
 };

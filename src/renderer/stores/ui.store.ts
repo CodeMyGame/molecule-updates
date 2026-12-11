@@ -15,6 +15,7 @@ interface UIState {
   modalData: any;
   notifications: Notification[];
   theme: Theme;
+  reducedMotion: boolean;
 
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -24,6 +25,7 @@ interface UIState {
   removeNotification: (id: string) => void;
   clearNotifications: () => void;
   setTheme: (theme: Theme) => void;
+  setReducedMotion: (reduced: boolean) => void;
 }
 
 function getInitialTheme(): Theme {
@@ -40,12 +42,27 @@ function applyThemeClasses(theme: Theme) {
   root.toggle('theme-black', theme === 'black');
 }
 
+function getInitialReducedMotion(): boolean {
+  try {
+    return localStorage.getItem('reduced_motion') === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function applyReducedMotionClass(reduced: boolean) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('reduce-motion', reduced);
+  }
+}
+
 export const useUIStore = create<UIState>((set, get) => ({
   sidebarCollapsed: true,
   activeModal: null,
   modalData: null,
   notifications: [],
   theme: getInitialTheme(),
+  reducedMotion: getInitialReducedMotion(),
 
   toggleSidebar: () => {
     set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed }));
@@ -95,10 +112,21 @@ export const useUIStore = create<UIState>((set, get) => ({
     applyThemeClasses(theme);
     set({ theme });
   },
+
+  setReducedMotion: (reduced: boolean) => {
+    try {
+      localStorage.setItem('reduced_motion', reduced ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+    applyReducedMotionClass(reduced);
+    set({ reducedMotion: reduced });
+  },
 }));
 
-// Apply theme on load
+// Apply theme and motion preferences on load
 (() => {
   const theme = getInitialTheme();
   applyThemeClasses(theme);
+  applyReducedMotionClass(getInitialReducedMotion());
 })();

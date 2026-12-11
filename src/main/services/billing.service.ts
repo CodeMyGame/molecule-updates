@@ -532,15 +532,19 @@ function moveOrSplitOrderItem(
 
     const remTax = Math.round((remTotal * itemRow.tax_rate) / 100);
 
+    const origDeducted = Number(itemRow.menu_stock_deducted) || 0;
+    const splitDeducted = origDeducted > 0 ? Math.min(requestedQty, origDeducted) : origDeducted;
+    const remDeducted = origDeducted > 0 ? Math.max(0, origDeducted - splitDeducted) : origDeducted;
+
     db.prepare(`
 
       UPDATE order_items
 
-      SET quantity = ?, total = ?, tax_amount = ?
+      SET quantity = ?, total = ?, tax_amount = ?, menu_stock_deducted = ?
 
       WHERE id = ?
 
-    `).run(remQty, remTotal, remTax, itemRow.id);
+    `).run(remQty, remTotal, remTax, remDeducted, itemRow.id);
 
 
 
@@ -558,9 +562,9 @@ function moveOrSplitOrderItem(
 
         quantity, unit_price, tax_rate, tax_amount, total,
 
-        notes, kot_status, kot_number, station, source_table_name
+        notes, kot_status, kot_number, station, source_table_name, menu_stock_deducted
 
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 
     `).run(
 
@@ -592,7 +596,9 @@ function moveOrSplitOrderItem(
 
       itemRow.station,
 
-      itemRow.source_table_name || sourceTableName
+      itemRow.source_table_name || sourceTableName,
+
+      splitDeducted
 
     );
 

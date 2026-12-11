@@ -25,10 +25,19 @@ import {
   QrCode,
   SlidersHorizontal,
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   UtensilsCrossed,
   Tag,
+  Infinity as InfinityIcon,
+  RefreshCw,
 } from 'lucide-react';
+import {
+  hasLimitedStock,
+  isItemLowStock,
+  isItemOutOfStock,
+  validateLimitedStock,
+} from '../lib/menuStock';
 import {
   useMenu,
   MenuCategory,
@@ -54,7 +63,7 @@ type ActiveTab = 'items' | 'combos' | 'addons';
 type ViewMode = 'list' | 'grid';
 type SortField = 'name' | 'basePrice' | 'categoryId';
 type SortDir = 'asc' | 'desc';
-type StockFilter = 'all' | 'in_stock' | 'out_of_stock';
+type StockFilter = 'all' | 'in_stock' | 'low_stock' | 'out_of_stock';
 type DietFilter = 'all' | 'veg' | 'nonveg';
 
 const KITCHEN_STATION_DEFS: { value: string; labelKey: string }[] = [
@@ -75,6 +84,9 @@ interface ItemFormData {
   isAvailable: boolean;
   imagePath: string;
   station: string;
+  stockMode: 'unlimited' | 'limited';
+  stockQuantity: string;
+  lowStockThreshold: string;
 }
 
 const defaultItemForm: ItemFormData = {
@@ -87,6 +99,9 @@ const defaultItemForm: ItemFormData = {
   isAvailable: true,
   imagePath: '',
   station: '',
+  stockMode: 'unlimited',
+  stockQuantity: '',
+  lowStockThreshold: '5',
 };
 
 const MenuManagement: React.FC = () => {
@@ -198,6 +213,17 @@ const MenuManagement: React.FC = () => {
   const [comboItems, setComboItems] = useState<{ menuItemId: number; quantity: number }[]>([]);
   const [comboItemSearch, setComboItemSearch] = useState('');
   const [editingComboId, setEditingComboId] = useState<number | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefreshMenuItems = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   // Tax Preset
   const menuTaxPreset = getTaxLocalePresetForLanguage(i18n.language);
@@ -205,14 +231,16 @@ const MenuManagement: React.FC = () => {
   // Executive Catalog Metrics
   const catalogStats = useMemo(() => {
     const total = items.length;
-    const inStock = items.filter((i) => i.isAvailable !== false).length;
+    const inStock = items.filter((i) => !isItemOutOfStock(i)).length;
     const outOfStock = total - inStock;
+    const lowStock = items.filter((i) => isItemLowStock(i)).length;
     const vegCount = items.filter((i) => i.isVeg).length;
     const nonVegCount = total - vegCount;
     return {
       total,
       inStock,
       outOfStock,
+      lowStock,
       vegCount,
       nonVegCount,
       categoriesCount: categories.length,
@@ -233,9 +261,11 @@ const MenuManagement: React.FC = () => {
     let arr = [...filteredItems];
 
     if (stockFilter === 'in_stock') {
-      arr = arr.filter((i) => i.isAvailable !== false);
+      arr = arr.filter((i) => !isItemOutOfStock(i));
+    } else if (stockFilter === 'low_stock') {
+      arr = arr.filter((i) => isItemLowStock(i));
     } else if (stockFilter === 'out_of_stock') {
-      arr = arr.filter((i) => i.isAvailable === false);
+      arr = arr.filter((i) => isItemOutOfStock(i));
     }
 
     if (dietFilter === 'veg') {
@@ -341,6 +371,7 @@ const MenuManagement: React.FC = () => {
 
   const openEditItem = (item: MenuItem) => {
     setEditingItem(item);
+    const limited = hasLimitedStock(item);
     setItemForm({
       name: item.name,
       shortCode: item.shortCode ?? '',
@@ -351,15 +382,43 @@ const MenuManagement: React.FC = () => {
       isAvailable: item.isAvailable !== false,
       imagePath: item.imagePath ?? '',
       station: item.station ?? '',
+      stockMode: limited ? 'limited' : 'unlimited',
+      stockQuantity: limited ? String(item.stockQuantity) : '',
+      lowStockThreshold: String(item.lowStockThreshold ?? 5),
     });
     setShowItemModal(true);
   };
 
+  const itemStockValidation = useMemo(() => {
+    if (itemForm.stockMode !== 'limited') {
+      return { valid: true, stockChanged: !editingItem || hasLimitedStock(editingItem), error: undefined as 'invalid' | 'threshold' | undefined };
+    }
+    const wasLimited = editingItem ? hasLimitedStock(editingItem) : false;
+    const stockChanged =
+      !editingItem ||
+      !wasLimited ||
+      Math.floor(Number(itemForm.stockQuantity)) !== editingItem.stockQuantity ||
+      Math.floor(Number(itemForm.lowStockThreshold.trim() === '' ? '5' : itemForm.lowStockThreshold)) !== (editingItem.lowStockThreshold ?? 5);
+
+    if (!stockChanged) {
+      return { valid: true, stockChanged: false, error: undefined as 'invalid' | 'threshold' | undefined };
+    }
+    const res = validateLimitedStock(itemForm.stockQuantity, itemForm.lowStockThreshold);
+    return { ...res, stockChanged: true };
+  }, [itemForm.stockMode, itemForm.stockQuantity, itemForm.lowStockThreshold, editingItem]);
+
   const handleSaveItem = async () => {
     if (!itemForm.name.trim() || !itemForm.categoryId) return;
+    if (!itemStockValidation.valid) return;
     setSaving(true);
     const priceInPaise = Math.round(parseFloat(itemForm.basePrice || '0') * 100);
     const taxRate = Math.min(menuTaxPreset.maxRate, Math.max(0, parseFloat(itemForm.taxRate || '0')));
+    const stockQuantity = itemForm.stockMode === 'limited'
+      ? Math.max(0, Math.floor(Number(itemForm.stockQuantity)))
+      : null;
+    const lowStockThreshold = itemForm.stockMode === 'limited'
+      ? Math.max(0, Math.floor(Number(itemForm.lowStockThreshold.trim() === '' ? '5' : itemForm.lowStockThreshold)))
+      : 5;
 
     try {
       if (editingItem) {
@@ -374,6 +433,7 @@ const MenuManagement: React.FC = () => {
           isAvailable: itemForm.isAvailable,
           imagePath: itemForm.imagePath || undefined,
           station: itemForm.station || undefined,
+          ...(itemStockValidation.stockChanged ? { stockQuantity, lowStockThreshold } : {}),
         });
       } else {
         await createItem({
@@ -386,6 +446,8 @@ const MenuManagement: React.FC = () => {
           isAvailable: itemForm.isAvailable,
           imagePath: itemForm.imagePath || undefined,
           station: itemForm.station || undefined,
+          stockQuantity,
+          lowStockThreshold,
         });
       }
       setShowItemModal(false);
@@ -836,18 +898,40 @@ const MenuManagement: React.FC = () => {
                     <span>{catalogStats.inStock} {t('menu.activeCount', 'In Stock')}</span>
                   </span>
 
+                  {catalogStats.lowStock > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('items');
+                        setStockFilter(stockFilter === 'low_stock' ? 'all' : 'low_stock');
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-all ${
+                        stockFilter === 'low_stock' && activeTab === 'items'
+                          ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
+                          : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60 hover:bg-amber-100'
+                      }`}
+                      title={t('menu.lowStockListTitle', 'Low Stock Menu Items')}
+                    >
+                      <AlertTriangle size={11} className={stockFilter === 'low_stock' && activeTab === 'items' ? 'text-white' : 'text-amber-600'} />
+                      <span>{catalogStats.lowStock} {t('menu.lowStock', 'Low Stock')}</span>
+                    </button>
+                  )}
+
                   {catalogStats.outOfStock > 0 && (
                     <button
                       type="button"
-                      onClick={() => setStockFilter(stockFilter === 'out_of_stock' ? 'all' : 'out_of_stock')}
+                      onClick={() => {
+                        setActiveTab('items');
+                        setStockFilter(stockFilter === 'out_of_stock' ? 'all' : 'out_of_stock');
+                      }}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-all ${
-                        stockFilter === 'out_of_stock'
+                        stockFilter === 'out_of_stock' && activeTab === 'items'
                           ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
                           : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border-rose-200/80 dark:border-rose-800/60 hover:bg-rose-100'
                       }`}
                       title={t('menu.filterOutOfStock', 'Filter to Out of Stock items')}
                     >
-                      <AlertCircle size={11} className={stockFilter === 'out_of_stock' ? 'text-white' : 'text-rose-500'} />
+                      <AlertCircle size={11} className={stockFilter === 'out_of_stock' && activeTab === 'items' ? 'text-white' : 'text-rose-500'} />
                       <span>{catalogStats.outOfStock} {t('menu.outOfStockCount', 'Out of Stock')}</span>
                     </button>
                   )}
@@ -895,8 +979,8 @@ const MenuManagement: React.FC = () => {
         </div>
 
         {/* Tab Navigation Capsule Ribbon */}
-        <div className="flex items-center justify-between px-5 py-2 bg-gray-50/90 dark:bg-slate-900/90 border-t border-gray-200/80 dark:border-slate-800">
-          <div className="inline-flex items-center p-1 bg-gray-200/70 dark:bg-slate-800/90 rounded-xl border border-gray-200/80 dark:border-slate-700/70 shadow-2xs gap-1">
+        <div className="flex items-center justify-between px-4 py-1 bg-gray-50/90 dark:bg-slate-900/90 border-t border-gray-200/80 dark:border-slate-800">
+          <div className="inline-flex items-center p-0.5 bg-gray-200/70 dark:bg-slate-800/90 rounded-lg border border-gray-200/80 dark:border-slate-700/70 shadow-2xs gap-0.5">
             {([
               { key: 'items', label: t('menu.items', 'Items Catalog'), count: items.length },
               { key: 'combos', label: t('menu.combos', 'Combos & Packs'), count: combos.length },
@@ -909,8 +993,8 @@ const MenuManagement: React.FC = () => {
                   type="button"
                   onClick={() => setActiveTab(key)}
                   className={`
-                    relative flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold
-                    transition-all duration-150 select-none whitespace-nowrap
+                    relative flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold
+                    transition-all duration-150 select-none whitespace-nowrap leading-tight
                     ${
                       isActive
                         ? 'bg-white dark:bg-blue-600 text-gray-900 dark:text-white shadow-xs border border-gray-200/60 dark:border-blue-500/50'
@@ -922,8 +1006,8 @@ const MenuManagement: React.FC = () => {
                   {count > 0 && (
                     <span
                       className={`
-                        inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5
-                        rounded-full text-[11px] font-bold tabular-nums
+                        inline-flex items-center justify-center min-w-[15px] h-[15px] px-1
+                        rounded-full text-[10px] font-bold tabular-nums
                         ${
                           isActive
                             ? 'bg-blue-100 text-blue-700 dark:bg-white dark:text-blue-700'
@@ -939,7 +1023,7 @@ const MenuManagement: React.FC = () => {
             })}
           </div>
 
-          <div className="text-xs text-gray-500 dark:text-slate-400 font-medium hidden sm:block">
+          <div className="text-[11px] text-gray-500 dark:text-slate-400 font-medium hidden sm:block">
             {catalogStats.categoriesCount} {t('menu.categories', 'Categories')}
           </div>
         </div>
@@ -1145,6 +1229,24 @@ const MenuManagement: React.FC = () => {
 
                   <button
                     type="button"
+                    onClick={() => setStockFilter('low_stock')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+                      stockFilter === 'low_stock'
+                        ? 'bg-white dark:bg-amber-600 text-amber-700 dark:text-white shadow-2xs font-bold'
+                        : 'text-gray-600 dark:text-slate-300 hover:text-gray-900'
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    <span>{t('menu.lowStock', 'Low Stock')}</span>
+                    {catalogStats.lowStock > 0 && (
+                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                        {catalogStats.lowStock}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setStockFilter('out_of_stock')}
                     className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
                       stockFilter === 'out_of_stock'
@@ -1265,6 +1367,19 @@ const MenuManagement: React.FC = () => {
                     <LayoutGrid size={15} />
                   </button>
                 </div>
+
+                {/* Refresh menu items button */}
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshMenuItems()}
+                  disabled={isRefreshing || loading}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors shadow-2xs"
+                  title={t('menu.refreshMenuItems', 'Refresh menu items')}
+                  aria-label={t('menu.refreshMenuItems', 'Refresh menu items')}
+                >
+                  <RefreshCw size={13} className={isRefreshing ? 'animate-spin text-blue-600' : 'text-gray-500 dark:text-slate-400'} />
+                  <span className="hidden xl:inline">{t('common.refresh', 'Refresh')}</span>
+                </button>
               </div>
             </div>
 
@@ -1341,17 +1456,22 @@ const MenuManagement: React.FC = () => {
 
                   {/* Table Rows */}
                   {sortedItems.map((item) => {
+                    const isOutOfStock = isItemOutOfStock(item);
                     const isAvailable = item.isAvailable !== false;
+                    const limitedStock = hasLimitedStock(item);
+                    const isLowStock = isItemLowStock(item);
                     const isSelected = selectedItemIds.has(item.id);
 
                     return (
                       <div
                         key={item.id}
                         className={`flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 border rounded-xl transition-all ${
-                          isSelected
-                            ? 'border-blue-400 dark:border-blue-500 bg-blue-50/20 dark:bg-blue-950/20 shadow-xs'
-                            : 'border-gray-200/80 dark:border-slate-800 hover:border-gray-300 dark:hover:border-slate-700 hover:shadow-xs'
-                        } ${!isAvailable ? 'opacity-70 bg-gray-50/50 dark:bg-slate-900/50' : ''}`}
+                          isLowStock
+                            ? 'animate-low-stock-blink border-red-400'
+                            : isSelected
+                              ? 'border-blue-400 dark:border-blue-500 bg-blue-50/20 dark:bg-blue-950/20 shadow-xs'
+                              : 'border-gray-200/80 dark:border-slate-800 hover:border-gray-300 dark:hover:border-slate-700 hover:shadow-xs'
+                        } ${isOutOfStock && !isLowStock ? 'opacity-70 bg-gray-50/50 dark:bg-slate-900/50' : ''}`}
                       >
                         <input
                           type="checkbox"
@@ -1371,13 +1491,24 @@ const MenuManagement: React.FC = () => {
                           </div>
 
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
                                 {item.name}
                               </p>
                               {item.shortCode && (
                                 <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-400 border border-gray-200 dark:border-slate-700">
                                   {item.shortCode}
+                                </span>
+                              )}
+                              {limitedStock && (
+                                <span
+                                  className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full border ${
+                                    isLowStock
+                                      ? 'bg-red-600 text-white border-red-600 animate-pulse'
+                                      : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+                                  }`}
+                                >
+                                  {t('menu.stockLeftLabel', { count: item.stockQuantity ?? 0, defaultValue: 'Stock: {{count}}' })}
                                 </span>
                               )}
                             </div>
@@ -1425,16 +1556,28 @@ const MenuManagement: React.FC = () => {
                         <span className="w-24 flex justify-center">
                           <button
                             type="button"
-                            onClick={() => toggleAvailability(item.id, !isAvailable)}
+                            onClick={() => {
+                              if (limitedStock && Number(item.stockQuantity) <= 0) {
+                                openEditItem(item);
+                              } else {
+                                toggleAvailability(item.id, !isAvailable);
+                              }
+                            }}
                             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${
-                              isAvailable
+                              !isOutOfStock
                                 ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800/60 hover:bg-emerald-100'
                                 : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-800/60 hover:bg-rose-100 font-bold'
                             }`}
-                            title={isAvailable ? 'Click to mark Out of Stock' : 'Click to put back in stock'}
+                            title={
+                              limitedStock && Number(item.stockQuantity) <= 0
+                                ? t('menu.restockHint', 'Stock is 0 — click to restock')
+                                : isAvailable
+                                  ? 'Click to mark Out of Stock'
+                                  : 'Click to put back in stock'
+                            }
                           >
-                            <span className={`w-1.5 h-1.5 rounded-full ${isAvailable ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                            <span>{isAvailable ? t('menu.activeCount', 'In Stock') : t('menu.stock86', 'Out of Stock')}</span>
+                            <span className={`w-1.5 h-1.5 rounded-full ${!isOutOfStock ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                            <span>{!isOutOfStock ? t('menu.activeCount', 'In Stock') : t('menu.stock86', 'Out of Stock')}</span>
                           </button>
                         </span>
 
@@ -1487,19 +1630,24 @@ const MenuManagement: React.FC = () => {
                 /* Enterprise Grid Cards View */
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5">
                   {sortedItems.map((item) => {
+                    const isOutOfStock = isItemOutOfStock(item);
                     const isAvailable = item.isAvailable !== false;
+                    const limitedStock = hasLimitedStock(item);
+                    const isLowStock = isItemLowStock(item);
 
                     return (
                       <div
                         key={item.id}
                         className={`relative flex flex-col rounded-2xl border overflow-hidden transition-all hover:shadow-md ${
-                          isAvailable
-                            ? 'border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900'
-                            : 'border-rose-200 dark:border-rose-900/60 bg-rose-50/20 dark:bg-slate-900/40 opacity-75'
+                          isLowStock
+                            ? 'animate-low-stock-blink border-red-400'
+                            : !isOutOfStock
+                              ? 'border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900'
+                              : 'border-rose-200 dark:border-rose-900/60 bg-rose-50/20 dark:bg-slate-900/40 opacity-75'
                         }`}
                       >
                         {/* Food Type Pill in top-left */}
-                        <div className="absolute top-2 left-2 z-10">
+                        <div className="absolute top-2 left-2 z-10 flex items-center gap-1">
                           {item.isVeg ? (
                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/95 dark:bg-slate-900/95 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800/70 shadow-2xs">
                               <Leaf size={9} /> {t('menu.veg', 'VEG')}
@@ -1511,14 +1659,25 @@ const MenuManagement: React.FC = () => {
                           )}
                         </div>
 
-                        {/* Station in top-right */}
-                        {item.station && (
-                          <div className="absolute top-2 right-2 z-10">
+                        {/* Station / Stock pill in top-right */}
+                        <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
+                          {limitedStock && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[9px] font-bold border shadow-2xs ${
+                                isLowStock
+                                  ? 'bg-red-600 text-white border-red-700 animate-pulse'
+                                  : 'bg-white/95 dark:bg-slate-900/95 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/70'
+                              }`}
+                            >
+                              {t('menu.stockLeftLabel', { count: item.stockQuantity ?? 0, defaultValue: 'Stock: {{count}}' })}
+                            </span>
+                          )}
+                          {item.station && (
                             <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border shadow-2xs ${getStationBadgeColor(item.station)}`}>
                               {getStationLabel(item.station)}
                             </span>
-                          </div>
-                        )}
+                          )}
+                        </div>
 
                         {/* Image Preview Container */}
                         <div className="h-28 bg-gray-100 dark:bg-slate-800 flex items-center justify-center border-b border-gray-100 dark:border-slate-800 overflow-hidden">
@@ -1556,15 +1715,26 @@ const MenuManagement: React.FC = () => {
                         <div className="flex items-center justify-between px-3 py-2 border-t border-gray-100 dark:border-slate-800/80 bg-gray-50/70 dark:bg-slate-900/80">
                           <button
                             type="button"
-                            onClick={() => toggleAvailability(item.id, !isAvailable)}
+                            onClick={() => {
+                              if (limitedStock && Number(item.stockQuantity) <= 0) {
+                                openEditItem(item);
+                              } else {
+                                toggleAvailability(item.id, !isAvailable);
+                              }
+                            }}
                             className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-all ${
-                              isAvailable
+                              !isOutOfStock
                                 ? 'bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
                                 : 'bg-rose-100/90 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 font-bold'
                             }`}
+                            title={
+                              limitedStock && Number(item.stockQuantity) <= 0
+                                ? t('menu.restockHint', 'Stock is 0 — click to restock')
+                                : undefined
+                            }
                           >
-                            <span className={`w-1.5 h-1.5 rounded-full ${isAvailable ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                            <span>{isAvailable ? t('menu.activeCount', 'In Stock') : t('menu.stock86', 'Out of Stock')}</span>
+                            <span className={`w-1.5 h-1.5 rounded-full ${!isOutOfStock ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                            <span>{!isOutOfStock ? t('menu.activeCount', 'In Stock') : t('menu.stock86', 'Out of Stock')}</span>
                           </button>
 
                           <div className="flex items-center gap-0.5">
@@ -1967,7 +2137,7 @@ const MenuManagement: React.FC = () => {
               size="sm"
               loading={saving}
               onClick={handleSaveItem}
-              disabled={!itemForm.name.trim() || !itemForm.basePrice}
+              disabled={!itemForm.name.trim() || !itemForm.basePrice || !itemStockValidation.valid}
             >
               {editingItem ? t('common.save') : t('menu.addItem')}
             </Button>
@@ -2104,6 +2274,80 @@ const MenuManagement: React.FC = () => {
                 </span>
               </button>
             </div>
+          </div>
+
+          {/* Total Stock Mode (Unlimited vs X Stock) */}
+          <div className="p-3 rounded-xl border border-gray-200 dark:border-slate-700/80 bg-gray-50/70 dark:bg-slate-800/40 space-y-2.5">
+            <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300">
+              {t('menu.totalStock', 'Total Stock')}
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setItemForm((f) => ({ ...f, stockMode: 'unlimited' }))}
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                  itemForm.stockMode === 'unlimited'
+                    ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 shadow-2xs'
+                    : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:border-gray-300'
+                }`}
+              >
+                <InfinityIcon size={14} />
+                <span>{t('menu.stockUnlimited', 'Unlimited')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setItemForm((f) => ({ ...f, stockMode: 'limited' }))}
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                  itemForm.stockMode === 'limited'
+                    ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 shadow-2xs'
+                    : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:border-gray-300'
+                }`}
+              >
+                <Package size={14} />
+                <span>{t('menu.stockLimited', 'X Stock')}</span>
+              </button>
+            </div>
+
+            {itemForm.stockMode === 'limited' && (
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-700 dark:text-slate-300 mb-1">
+                    {t('menu.stockQuantityLabel', 'Stock Quantity')} *
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={itemForm.stockQuantity}
+                    onChange={(e) => setItemForm((f) => ({ ...f, stockQuantity: e.target.value }))}
+                    placeholder="e.g. 20"
+                    className="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg text-xs text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-700 dark:text-slate-300 mb-1">
+                    {t('menu.lowStockThresholdLabel', 'Low Stock Threshold')}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={itemForm.lowStockThreshold}
+                    onChange={(e) => setItemForm((f) => ({ ...f, lowStockThreshold: e.target.value }))}
+                    placeholder="5"
+                    className="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg text-xs text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
+                  />
+                </div>
+                <p className="col-span-2 text-[11px] text-gray-500 dark:text-slate-400">
+                  {t('menu.lowStockThresholdHint', 'Item blinks red on the menu when stock falls below this threshold.')}
+                </p>
+                {itemStockValidation.error === 'threshold' && (
+                  <p className="col-span-2 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                    {t('menu.stockMustExceedThreshold', 'Stock quantity must be greater than the low stock threshold.')}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Image path */}

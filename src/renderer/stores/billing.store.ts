@@ -8,6 +8,8 @@ interface MenuItem {
   categoryId: number;
   taxRate: number;
   isVeg: boolean;
+  stockQuantity?: number | null;
+  lowStockThreshold?: number;
 }
 
 interface Variation {

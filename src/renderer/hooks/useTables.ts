@@ -17,6 +17,8 @@ interface UseTablesReturn {
   createFloor: (name: string) => Promise<Floor>;
   updateFloor: (id: number, name: string) => Promise<Floor>;
   deleteFloor: (id: number) => Promise<void>;
+  reorderTables: (orderedIds: number[]) => Promise<void>;
+  resetTableOrder: (floorId: number) => Promise<void>;
   refetch: () => Promise<void>;
 }
 
@@ -154,6 +156,45 @@ export function useTables(): UseTablesReturn {
     [fetchData]
   );
 
+  const reorderTables = useCallback(
+    async (orderedIds: number[]): Promise<void> => {
+      const rank = new Map(orderedIds.map((id, idx) => [id, idx]));
+      setTables((prev) =>
+        prev
+          .map((t) => (rank.has(t.id) ? { ...t, sortOrder: rank.get(t.id)! } : t))
+          .sort(compareTableNames)
+      );
+      try {
+        await ipc(window.electronAPI.tables.reorder(orderedIds));
+        await fetchData();
+      } catch (err: any) {
+        setError(err.message ?? 'Failed to reorder tables');
+        await fetchData();
+        throw err;
+      }
+    },
+    [fetchData]
+  );
+
+  const resetTableOrder = useCallback(
+    async (floorId: number): Promise<void> => {
+      setTables((prev) =>
+        prev
+          .map((t) => (t.floorId === floorId ? { ...t, sortOrder: null } : t))
+          .sort(compareTableNames)
+      );
+      try {
+        await ipc(window.electronAPI.tables.resetOrder(floorId));
+        await fetchData();
+      } catch (err: any) {
+        setError(err.message ?? 'Failed to reset table order');
+        await fetchData();
+        throw err;
+      }
+    },
+    [fetchData]
+  );
+
   return {
     floors,
     tables,
@@ -167,6 +208,8 @@ export function useTables(): UseTablesReturn {
     createFloor,
     updateFloor,
     deleteFloor,
+    reorderTables,
+    resetTableOrder,
     refetch: useCallback(async () => {
       await fetchData(false);
     }, [fetchData]),

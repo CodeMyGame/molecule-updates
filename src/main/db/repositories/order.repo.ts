@@ -5,6 +5,31 @@ import * as settingsRepo from './settings.repo';
 import type { Order, OrderItem, OrderItemAddon, CreateOrderDTO, CartItem, OrderKotSummary, OrderExportRow } from '../../../shared/types/order.types';
 import { OrderStatus, KOTStatus, StockTransactionType } from '../../../shared/enums';
 
+function restoreMenuItemStockForOrderItem(db: ReturnType<typeof getDb>, item: any): void {
+  const deducted = Number(item.menu_stock_deducted) || 0;
+  if (deducted <= 0) return;
+
+  if (item.menu_item_id) {
+    db.prepare(`
+      UPDATE menu_items
+      SET stock_quantity = stock_quantity + ?, updated_at = datetime('now')
+      WHERE id = ? AND stock_quantity IS NOT NULL
+    `).run(deducted, item.menu_item_id);
+  } else if (item.combo_id) {
+    const comps = db.prepare('SELECT menu_item_id, quantity FROM combo_items WHERE combo_id = ?').all(item.combo_id) as { menu_item_id: number; quantity: number }[];
+    const restoreStmt = db.prepare(`
+      UPDATE menu_items
+      SET stock_quantity = stock_quantity + ?, updated_at = datetime('now')
+      WHERE id = ? AND stock_quantity IS NOT NULL
+    `);
+    for (const comp of comps) {
+      restoreStmt.run(comp.quantity * deducted, comp.menu_item_id);
+    }
+  }
+
+  db.prepare('UPDATE order_items SET menu_stock_deducted = 0 WHERE id = ?').run(item.id);
+}
+
 function resolveItemTaxRate(itemRate?: number | null): number {
   const raw = settingsRepo.get('default_tax_rate');
   const parsed = raw !== undefined && raw !== null ? parseFloat(String(raw).trim()) : NaN;
@@ -671,6 +696,7 @@ export function updateStatus(
                   `Restocked from cancelled order #${id} (${voidReason})`,
                 );
               }
+              restoreMenuItemStockForOrderItem(db, item);
             } catch (restockErr) {
               logger.error('Failed to restock cancelled order item:', restockErr, { orderItemId: item.id });
             }
@@ -981,6 +1007,7 @@ export function removeItem(
           );
         }
       }
+      restoreMenuItemStockForOrderItem(db, item);
     } catch (err) {
       logger.error('Failed to restock inventory on removeItem:', err, { orderItemId });
     }

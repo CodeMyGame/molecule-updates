@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, Plus, Minus, Trash2, ShoppingCart, Check, Loader2 } from 'lucide-react';
+import { ChevronLeft, Plus, Minus, Trash2, ShoppingCart, Check, Loader2, RefreshCw } from 'lucide-react';
 import {
   waiterApi,
   type MenuCategory,
@@ -12,6 +12,7 @@ import {
 } from '../lib/waiterApi';
 import { OrderType } from '../../shared/enums';
 import { formatCurrency, compareTableNames } from '../lib/formatters';
+import { hasLimitedStock, isItemLowStock, isItemOutOfStock } from '../lib/menuStock';
 
 interface CartLine {
   uid: string; // unique per cart line so duplicates with diff variations/addons coexist
@@ -62,42 +63,52 @@ const TakeOrder: React.FC = () => {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [showCart, setShowCart] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [refreshingMenu, setRefreshingMenu] = useState(false);
+
+  const loadWaiterMenu = useCallback(async (showSpinner: boolean) => {
+    if (showSpinner) setLoadingMenu(true);
+    try {
+      const [cats, allItems, favs, top] = await Promise.all([
+        waiterApi.getCategories(),
+        waiterApi.getItems(),
+        waiterApi.getFavorites().catch(() => []),
+        waiterApi.getTopSelling(10).catch(() => []),
+      ]);
+      setCategories(cats);
+      setItems(allItems);
+      setFavoriteIds(favs);
+      setTopSellingIds(top);
+      setActiveCategoryId((current) => {
+        if (current !== null) return current;
+        if (favs.length > 0) return FAV;
+        if (cats.length > 0) return cats[0].id;
+        return null;
+      });
+    } catch (err: any) {
+      if (showSpinner) toast.error(err?.message ?? t('waiter.failedToLoadMenu'));
+    } finally {
+      if (showSpinner) setLoadingMenu(false);
+    }
+  }, [t]);
 
   // Load menu when entering menu phase + poll every 10s so changes from the
   // billing PC (new items, availability toggles) reflect on the tablet.
   useEffect(() => {
     if (phase !== 'menu') return;
-    let cancelled = false;
-    const fetchMenu = async (showSpinner: boolean) => {
-      if (showSpinner) setLoadingMenu(true);
-      try {
-        const [cats, allItems, favs, top] = await Promise.all([
-          waiterApi.getCategories(),
-          waiterApi.getItems(),
-          waiterApi.getFavorites().catch(() => []),
-          waiterApi.getTopSelling(10).catch(() => []),
-        ]);
-        if (cancelled) return;
-        setCategories(cats);
-        setItems(allItems);
-        setFavoriteIds(favs);
-        setTopSellingIds(top);
-        setActiveCategoryId((current) => {
-          if (current !== null) return current;
-          if (favs.length > 0) return FAV;
-          if (cats.length > 0) return cats[0].id;
-          return null;
-        });
-      } catch (err: any) {
-        if (showSpinner) toast.error(err?.message ?? t('waiter.failedToLoadMenu'));
-      } finally {
-        if (!cancelled && showSpinner) setLoadingMenu(false);
-      }
-    };
-    fetchMenu(true);
-    const interval = setInterval(() => fetchMenu(false), 10000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, [phase, t]);
+    void loadWaiterMenu(true);
+    const interval = setInterval(() => void loadWaiterMenu(false), 10000);
+    return () => { clearInterval(interval); };
+  }, [phase, loadWaiterMenu]);
+
+  const handleRefreshWaiterMenu = async () => {
+    if (refreshingMenu) return;
+    setRefreshingMenu(true);
+    try {
+      await loadWaiterMenu(false);
+    } finally {
+      setRefreshingMenu(false);
+    }
+  };
 
   // Load tables on mount + refresh every 5s so occupied/free state stays current.
   const [tablesError, setTablesError] = useState<string | null>(null);
@@ -186,6 +197,23 @@ const TakeOrder: React.FC = () => {
     addonIds: number[],
     notes: string,
   ) => {
+    if (hasLimitedStock(item)) {
+      const currentInCart = cart
+        .filter((l) => l.menuItemId === item.id)
+        .reduce((sum, l) => sum + l.quantity, 0);
+      const stockLeft = Number(item.stockQuantity ?? 0);
+      if (currentInCart >= stockLeft) {
+        toast.error(
+          t('menu.stockLimitReached', {
+            name: item.name,
+            count: stockLeft,
+            defaultValue: 'Only {{count}} left in stock for {{name}}',
+          })
+        );
+        return;
+      }
+    }
+
     const allAddons = pickerAddons.flatMap((g) => g.addons);
     const chosenAddons = allAddons.filter((a) => addonIds.includes(a.id));
     const addonNames = chosenAddons.map((a) => a.name);
@@ -263,6 +291,28 @@ const TakeOrder: React.FC = () => {
   };
 
   const updateLineQty = (uid: string, delta: number) => {
+    if (delta > 0) {
+      const target = cart.find((l) => l.uid === uid);
+      if (target) {
+        const menuItem = itemsById.get(target.menuItemId);
+        if (menuItem && hasLimitedStock(menuItem)) {
+          const currentInCart = cart
+            .filter((l) => l.menuItemId === target.menuItemId)
+            .reduce((sum, l) => sum + l.quantity, 0);
+          const stockLeft = Number(menuItem.stockQuantity ?? 0);
+          if (currentInCart >= stockLeft) {
+            toast.error(
+              t('menu.stockLimitReached', {
+                name: menuItem.name,
+                count: stockLeft,
+                defaultValue: 'Only {{count}} left in stock for {{name}}',
+              })
+            );
+            return;
+          }
+        }
+      }
+    }
     setCart((prev) =>
       prev.flatMap((l) => {
         if (l.uid !== uid) return [l];
@@ -456,16 +506,28 @@ const TakeOrder: React.FC = () => {
           {t('waiter.back')}
         </button>
         <div className="text-sm font-semibold text-gray-900">{tableLabel}</div>
-        <button
-          onClick={() => setShowCart(true)}
-          className="relative flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-medium"
-        >
-          <ShoppingCart size={16} />
-          <span>{cartCount}</span>
-          {cartCount > 0 && (
-            <span className="ml-1 text-[11px] opacity-90">{formatCurrency(cartTotal)}</span>
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleRefreshWaiterMenu()}
+            disabled={refreshingMenu}
+            title={t('menu.refreshMenuItems', 'Refresh menu items')}
+            aria-label={t('menu.refreshMenuItems', 'Refresh menu items')}
+            className="flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100 disabled:opacity-50"
+          >
+            <RefreshCw size={15} className={refreshingMenu ? 'animate-spin text-blue-600' : ''} />
+          </button>
+          <button
+            onClick={() => setShowCart(true)}
+            className="relative flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-medium"
+          >
+            <ShoppingCart size={16} />
+            <span>{cartCount}</span>
+            {cartCount > 0 && (
+              <span className="ml-1 text-[11px] opacity-90">{formatCurrency(cartTotal)}</span>
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Append-mode banner */}
@@ -532,22 +594,40 @@ const TakeOrder: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
-            {filteredItems.map((item) => (
+            {filteredItems.map((item) => {
+              const outOfStock = isItemOutOfStock(item);
+              const limitedStock = hasLimitedStock(item);
+              const lowStock = isItemLowStock(item);
+              return (
               <button
                 key={item.id}
-                onClick={() => openPicker(item)}
-                disabled={!item.isAvailable}
+                onClick={() => !outOfStock && openPicker(item)}
+                disabled={outOfStock}
                 className={`text-left bg-white border border-gray-200 rounded-lg p-3 active:bg-blue-50 ${
-                  !item.isAvailable ? 'opacity-50' : ''
-                }`}
+                  lowStock ? 'animate-low-stock-blink' : ''
+                } ${outOfStock && !lowStock ? 'opacity-50' : ''}`}
               >
                 <p className="text-sm font-medium text-gray-900 line-clamp-2">{item.name}</p>
-                <p className="text-sm text-blue-600 font-semibold mt-1">{formatCurrency(item.basePrice)}</p>
-                {!item.isAvailable && (
+                <div className="flex items-center justify-between gap-2 mt-1">
+                  <p className="text-sm text-blue-600 font-semibold">{formatCurrency(item.basePrice)}</p>
+                  {limitedStock && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        lowStock
+                          ? 'bg-red-600 text-white animate-pulse'
+                          : 'bg-blue-50 text-blue-700 border border-blue-200'
+                      }`}
+                    >
+                      {t('menu.stockLeftShort', { count: item.stockQuantity ?? 0, defaultValue: '{{count}} left' })}
+                    </span>
+                  )}
+                </div>
+                {outOfStock && (
                   <span className="text-[10px] text-red-600">{t('waiter.unavailable')}</span>
                 )}
               </button>
-            ))}
+              );
+            })}
             {filteredItems.length === 0 && (
               <p className="col-span-2 text-center text-sm text-gray-400 py-8">{t('waiter.noItemsInCategory')}</p>
             )}
@@ -557,8 +637,8 @@ const TakeOrder: React.FC = () => {
 
       {/* Item picker modal */}
       {pickerItem && (
-        <div className="fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center p-2 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1.5px] z-40 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-in">
+          <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col animate-slide-up">
             <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
               <p className="font-semibold text-gray-900">{pickerItem.name}</p>
               <button onClick={() => setPickerItem(null)} className="text-gray-500">✕</button>
@@ -689,8 +769,8 @@ const TakeOrder: React.FC = () => {
 
       {/* Cart drawer */}
       {showCart && (
-        <div className="fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center p-2 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1.5px] z-40 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-in">
+          <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col animate-slide-up">
             <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
               <p className="font-semibold text-gray-900">{t('waiter.orderSummary')}</p>
               <button onClick={() => setShowCart(false)} className="text-gray-500">✕</button>
