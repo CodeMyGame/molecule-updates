@@ -71,6 +71,11 @@ jobs:
           git push origin main
           git push origin --tags
 
+      - name: Ensure GitHub Draft Release Exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/ensure-github-release.js
+
       - name: Build & Publish Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

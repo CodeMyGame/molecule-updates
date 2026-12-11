@@ -16,7 +16,7 @@ export interface ReleaseEntry {
 
 export const RELEASES: ReleaseEntry[] = [
   {
-    version: '1.1.28',
+    version: '1.1.29',
     title: 'Drag & Drop Tables, Instant Parcel Cart & Fluid UI Transitions',
     date: 'December 2026',
     badge: 'Latest',
@@ -61,7 +61,7 @@ export const RELEASES: ReleaseEntry[] = [
     ],
   },
   {
-    version: '1.1.27',
+    version: '1.1.28',
     title: 'Pitch-Black OLED Mode, 5 QR Menu Themes & Speed Upgrades',
     date: 'November 2026',
     summary: 'Three-way Light, Slate Dark, and Pitch-Black OLED themes, five curated QR digital menu designs, resizable category sidebar, configurable active-orders bar, and faster database queries.',

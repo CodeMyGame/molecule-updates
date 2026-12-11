@@ -86,7 +86,7 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "codemygame",
+      "owner": "CodeMyGame",
       "repo": "molecule-updates"
     },
     "mac": {
