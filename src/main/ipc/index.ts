@@ -1536,14 +1536,12 @@ export function registerAllHandlers(): void {
   handle(QR_MENU.exportFirebaseMenu, (customSlug?: string) => {
     const data = kitchenServer.getQrMenuData();
     const restName = data.restaurant.name || 'restaurant';
-    const slug = (
-      customSlug ||
-      settingsRepo.get('qr_menu_customer_slug') ||
-      kitchenServer.getDefaultCustomerSlug()
-    )
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'menu';
+    const slug =
+      kitchenServer.sanitizeCustomerSlug(
+        customSlug ||
+          settingsRepo.get('qr_menu_customer_slug') ||
+          kitchenServer.resolveCustomerSlug()
+      ) || 'menu';
 
     const menuJson = JSON.stringify(data, null, 2);
     const rootDir = process.cwd();

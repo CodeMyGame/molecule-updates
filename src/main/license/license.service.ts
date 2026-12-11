@@ -4,6 +4,7 @@ import * as settingsRepo from '../db/repositories/settings.repo';
 import { base32Decode } from './base32';
 import type { LicenseStatus } from '../../shared/types/license.types';
 import { FIREBASE_CONFIG, isFirebaseConfigured } from '../services/firebase-config';
+import { lockSyncedCustomerSlugIfNeeded } from '../services/kitchen-server.service';
 import { logger } from '../utils/logger';
 
 // ─── Cryptographic Secret & Constants ─────────────────────────────────────────
@@ -284,12 +285,16 @@ export async function activateLicense(key: string): Promise<LicenseStatus> {
   // Validate & mark key as used on server
   await syncLicenseWithServer(normalized);
 
+  // Lock any already-synced QR menu slug before replacing license_key
+  lockSyncedCustomerSlugIfNeeded();
+
   settingsRepo.set(SETTINGS_LICENSE_KEY, normalized, 'license');
 
   return getLicenseStatus();
 }
 
 export function clearLicense(): void {
+  lockSyncedCustomerSlugIfNeeded();
   settingsRepo.set(SETTINGS_LICENSE_KEY, '', 'license');
   settingsRepo.set(SETTINGS_MAX_DAY_KEY, '0', 'license');
 }

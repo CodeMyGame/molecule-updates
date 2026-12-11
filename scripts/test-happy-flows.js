@@ -2269,6 +2269,51 @@ suite('18. Customer QR Menu & Table Stand Card Generator', () => {
     assertEqual(formatPrice(1050), '₹10.50', '1050 paise (₹10.50 item) formats as ₹10.50');
     assertEqual(formatPrice(0), '₹0', '0 paise formats as ₹0');
   });
+
+  test('QR-10 Synced customer slug remains permanently locked after license key renewal', () => {
+    const store = new Map();
+    store.set('license_key', 'AEGAAACSOTYNSFQ');
+    const restaurant = { name: 'Kapil Cafe', phone: '9690148808' };
+
+    const sanitize = (s) => s.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+    const getDefault = () => {
+      const base = sanitize(restaurant.name) || 'menu';
+      const lic = (store.get('license_key') || '').replace(/[^a-zA-Z0-9]/g, '').slice(-5).toLowerCase();
+      return lic ? `${base}-${lic}` : base;
+    };
+    const lockIfSynced = () => {
+      const saved = sanitize(store.get('qr_menu_customer_slug') || '');
+      if (saved) return saved;
+      if (store.get('qr_menu_last_cloud_publish')) {
+        const locked = getDefault();
+        store.set('qr_menu_customer_slug', locked);
+        return locked;
+      }
+      return getDefault();
+    };
+    const resolveSlug = () => sanitize(store.get('qr_menu_customer_slug') || '') || lockIfSynced();
+
+    // 1. Before sync: derives from license key
+    assertEqual(resolveSlug(), 'kapil-cafe-ynsfq', 'Initial slug derives from initial license key');
+
+    // 2. Simulate cloud sync: records publish timestamp and locks slug
+    const syncedSlug = resolveSlug();
+    store.set('qr_menu_last_cloud_publish', new Date().toISOString());
+    store.set('qr_menu_customer_slug', syncedSlug);
+    assertEqual(resolveSlug(), 'kapil-cafe-ynsfq', 'Synced slug is locked');
+
+    // 3. Simulate license renewal with a completely different key
+    lockIfSynced();
+    store.set('license_key', 'BGKAAAWXYZNEW99');
+    assertEqual(resolveSlug(), 'kapil-cafe-ynsfq', 'Slug remains identical after activating new license key');
+
+    // 4. Simulate pre-update store that had qr_menu_last_cloud_publish but no qr_menu_customer_slug yet
+    store.delete('qr_menu_customer_slug');
+    store.set('license_key', 'AEGAAACSOTYNSFQ');
+    assertEqual(lockIfSynced(), 'kapil-cafe-ynsfq', 'Previously synced store locks old slug before key replacement');
+    store.set('license_key', 'NEWKEY12345ZZZZZ');
+    assertEqual(resolveSlug(), 'kapil-cafe-ynsfq', 'Locked slug survives subsequent license key change');
+  });
 });
 
 // -------------------------------------------------------------

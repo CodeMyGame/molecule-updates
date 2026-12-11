@@ -358,8 +358,11 @@ const QrMenuStudio: React.FC = () => {
     try {
       if (typeof window !== 'undefined' && (window as any).electronAPI?.qrMenu?.publishToCloud) {
         const res = await ipc<any>((window as any).electronAPI.qrMenu.publishToCloud(customerSlug));
+        if (res?.slug) {
+          setCustomerSlug(res.slug);
+        }
         setLastSyncTime(new Date().toLocaleTimeString());
-        toast.success(`Menu live at /m/${res.slug}! Automatically synced to cloud.`);
+        toast.success(`Menu live at /m/${res.slug}! Permanently locked for future updates.`);
       } else {
         toast.success('Settings saved! Menu auto-syncs on change.');
       }
@@ -943,7 +946,7 @@ const QrMenuStudio: React.FC = () => {
                     </button>
                   </div>
                   <p className="text-[10px] text-gray-400 dark:text-gray-500">
-                    License key suffix guarantees distinct URLs if multiple restaurants share the same name.
+                    Locked automatically once synced to cloud or saved — stays the same even after a new license key.
                   </p>
                 </div>
 

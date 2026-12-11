@@ -4,7 +4,11 @@ import fs from 'fs';
 import path from 'path';
 import { app } from 'electron';
 import * as settingsRepo from '../db/repositories/settings.repo';
-import { getQrMenuData, getDefaultCustomerSlug } from './kitchen-server.service';
+import {
+  getQrMenuData,
+  resolveCustomerSlug,
+  sanitizeCustomerSlug,
+} from './kitchen-server.service';
 import { logger } from '../utils/logger';
 
 const DEFAULT_SUPABASE_URL = 'https://bkziskyecxiozsdmmrfs.supabase.co';
@@ -25,11 +29,7 @@ export interface QrMenuPublishResult {
 }
 
 export function getCustomerSlug(): string {
-  const custom = settingsRepo.get('qr_menu_customer_slug');
-  if (custom && custom.trim().length > 0) {
-    return custom.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^-+|-+$/g, '');
-  }
-  return getDefaultCustomerSlug();
+  return resolveCustomerSlug();
 }
 
 /**
@@ -37,7 +37,8 @@ export function getCustomerSlug(): string {
  * Zero manual steps or Firebase CLI authentication required by the restaurant owner.
  */
 export async function publishQrMenuToCloud(overrideSlug?: string): Promise<QrMenuPublishResult> {
-  const slug = (overrideSlug || getCustomerSlug()).toLowerCase();
+  const cleanedOverride = overrideSlug ? sanitizeCustomerSlug(overrideSlug) : '';
+  const slug = cleanedOverride || getCustomerSlug();
   const data = getQrMenuData();
   const now = new Date().toISOString();
 
@@ -108,8 +109,12 @@ export async function publishQrMenuToCloud(overrideSlug?: string): Promise<QrMen
     // ignore
   }
 
-  // 3. Update settings with last publish timestamp
+  // 3. Update settings with last publish timestamp and permanently lock the synced slug
   settingsRepo.set('qr_menu_last_cloud_publish', now, 'qr_menu');
+  const existingSavedSlug = sanitizeCustomerSlug(settingsRepo.get('qr_menu_customer_slug') || '');
+  if (uploadSuccess && (!existingSavedSlug || (cleanedOverride && cleanedOverride !== existingSavedSlug))) {
+    settingsRepo.set('qr_menu_customer_slug', slug, 'qr_menu');
+  }
 
   const cloudDomain = (settingsRepo.get('qr_menu_cloud_domain') || DEFAULT_CLOUD_DOMAIN).replace(/\/+$/, '');
   const webUrl = `${cloudDomain}/m/${slug}`;

@@ -564,10 +564,18 @@ async function handleWaiterApi(
   return false;
 }
 
+export function sanitizeCustomerSlug(slug: string): string {
+  return slug
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 export function getDefaultCustomerSlug(restaurant?: any): string {
   const rest = restaurant || settingsRepo.getRestaurant();
   const raw = rest?.name || 'menu';
-  const baseSlug = raw.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'menu';
+  const baseSlug = sanitizeCustomerSlug(raw) || 'menu';
 
   // License key suffix (last 5 alphanumeric characters) prevents collision when two restaurants have the same name
   const licenseKey = (settingsRepo.get('license_key') || '').trim();
@@ -584,6 +592,29 @@ export function getDefaultCustomerSlug(restaurant?: any): string {
   }
 
   return baseSlug;
+}
+
+/**
+ * Permanently locks the active QR menu slug once it has been synced to the cloud
+ * so subsequent license key renewals or changes never alter printed QR URLs.
+ */
+export function lockSyncedCustomerSlugIfNeeded(): string {
+  const saved = sanitizeCustomerSlug(settingsRepo.get('qr_menu_customer_slug') || '');
+  if (saved) return saved;
+
+  const lastPublished = (settingsRepo.get('qr_menu_last_cloud_publish') || '').trim();
+  const fallback = getDefaultCustomerSlug();
+  if (lastPublished && fallback) {
+    settingsRepo.set('qr_menu_customer_slug', fallback, 'qr_menu');
+    return fallback;
+  }
+  return fallback;
+}
+
+export function resolveCustomerSlug(restaurant?: any): string {
+  const saved = sanitizeCustomerSlug(settingsRepo.get('qr_menu_customer_slug') || '');
+  if (saved) return saved;
+  return lockSyncedCustomerSlugIfNeeded() || getDefaultCustomerSlug(restaurant);
 }
 
 export function getQrMenuData() {
@@ -644,8 +675,7 @@ export function getQrMenuData() {
   const customUrl = (settingsRepo.get('qr_menu_custom_url') || '').trim();
   const lanUrl = lan ? `http://${lan}:${port}/qr-menu` : null;
 
-  const defaultSlug = getDefaultCustomerSlug(restaurant);
-  const customerSlug = (settingsRepo.get('qr_menu_customer_slug') || defaultSlug).trim().toLowerCase();
+  const customerSlug = resolveCustomerSlug(restaurant);
   const cloudDomain = (settingsRepo.get('qr_menu_cloud_domain') || 'https://molecule-e2e95.web.app').replace(/\/+$/, '');
   const urlMode = settingsRepo.get('qr_menu_url_mode') || 'cloud';
   const cloudUrl = `${cloudDomain}/m/${customerSlug}`;
@@ -973,8 +1003,7 @@ export function getRoleInfo(role: Role): RoleInfo {
     const customUrl = settingsRepo.get('qr_menu_custom_url');
     const cloudDomain = (settingsRepo.get('qr_menu_cloud_domain') || 'https://molecule-e2e95.web.app').replace(/\/+$/, '');
     const rest = settingsRepo.getRestaurant();
-    const defaultSlug = getDefaultCustomerSlug(rest);
-    const customerSlug = (settingsRepo.get('qr_menu_customer_slug') || defaultSlug).trim().toLowerCase();
+    const customerSlug = resolveCustomerSlug(rest);
     const urlMode = settingsRepo.get('qr_menu_url_mode') || 'cloud';
 
     if (urlMode === 'cloud') {
