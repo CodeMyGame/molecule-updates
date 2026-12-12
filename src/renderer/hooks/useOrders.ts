@@ -1,5 +1,4 @@
 import { useState, useCallback, useRef } from 'react';
-import toast from 'react-hot-toast';
 import { ipc } from '../lib/ipc';
 import { useBillingStore } from '../stores/billing.store';
 import { useAuthStore } from '../stores/auth.store';

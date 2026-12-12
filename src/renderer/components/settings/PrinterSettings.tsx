@@ -15,14 +15,12 @@ import {
   RefreshCw,
   Loader2,
   AlertCircle,
-  CheckCircle2,
   Eye,
   EyeOff,
   GripVertical,
   RotateCcw,
   QrCode,
   Image as ImageIcon,
-  Check,
   Zap,
 } from 'lucide-react';
 import Button from '../common/Button';

@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import TransferMergeModal from '../components/tables/TransferMergeModal';
 import { TableStatus } from '../../shared/enums';
-import type { Table, CreateTableDTO, UpdateTableDTO } from '../../shared/types/table.types';
+import type { Table } from '../../shared/types/table.types';
 import type { Floor } from '../../shared/types/table.types';
 import { useTables } from '../hooks/useTables';
 import { useSettings } from '../hooks/useSettings';

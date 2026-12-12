@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   BarChart3,
@@ -237,6 +238,13 @@ const Reports: React.FC = () => {
   const CurrencyIcon = useLocaleCurrencyIcon();
   const taxTerms = useTaxTerminology();
   const [activeTab, setActiveTab] = useState<ReportTab>('order_history');
+  const location = useLocation();
+  useEffect(() => {
+    const tabParam = new URLSearchParams(location.search).get('tab') as ReportTab | null;
+    if (tabParam && TABS.some((tab) => tab.key === tabParam)) {
+      setActiveTab(tabParam);
+    }
+  }, [location.search]);
   const reports = useReports();
   const [kitchenPrepData, setKitchenPrepData] = useState<any[]>([]);
   const [orderHistory, setOrderHistory] = useState<any[]>([]);

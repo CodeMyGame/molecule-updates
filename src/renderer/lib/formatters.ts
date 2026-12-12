@@ -62,15 +62,6 @@ export function formatDateTime(dateStr: string): string {
 }
 
 /**
- * Formats an order number for display.
- * Example: "42" -> "#042", "1234" -> "#1234"
- */
-export function formatOrderNumber(num: string): string {
-  const padded = num.padStart(3, '0');
-  return `#${padded}`;
-}
-
-/**
  * Natural comparator for tables (honoring pinned status, custom sortOrder, then natural names e.g. "T1", "T2", "T10").
  */
 export function compareTableNames(a: SortableTable, b: SortableTable): number {

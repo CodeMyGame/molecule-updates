@@ -6,27 +6,6 @@ for (let i = 0; i < ALPHABET.length; i++) {
   DECODE_MAP[ALPHABET[i]] = i;
 }
 
-export function base32Encode(buf: Buffer): string {
-  let result = '';
-  let bits = 0;
-  let value = 0;
-
-  for (const byte of buf) {
-    value = (value << 8) | byte;
-    bits += 8;
-    while (bits >= 5) {
-      bits -= 5;
-      result += ALPHABET[(value >> bits) & 31];
-    }
-  }
-
-  if (bits > 0) {
-    result += ALPHABET[(value << (5 - bits)) & 31];
-  }
-
-  return result;
-}
-
 export function base32Decode(str: string): Buffer {
   let bits = 0;
   let value = 0;

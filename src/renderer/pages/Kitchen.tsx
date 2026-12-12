@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   MonitorPlay,
@@ -59,6 +60,13 @@ const KitchenDisplay: React.FC = () => {
 
   const [showCompleted, setShowCompleted] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilterKey>('all');
+  const location = useLocation();
+  useEffect(() => {
+    const statusParam = new URLSearchParams(location.search).get('status') as StatusFilterKey | null;
+    if (statusParam && ['all', 'pending', 'preparing', 'ready', 'overdue'].includes(statusParam)) {
+      setStatusFilter(statusParam);
+    }
+  }, [location.search]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [freshKotIds, setFreshKotIds] = useState<Set<number>>(new Set());
   const [exitingKotIds, setExitingKotIds] = useState<Set<number>>(new Set());

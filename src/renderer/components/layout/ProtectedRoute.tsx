@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/auth.store';
 import { useLicenseStore } from '../../stores/license.store';
@@ -10,7 +10,10 @@ import TaxRegionSettingsSync from '../tax/TaxRegionSettingsSync';
 import QuickTourModal from '../tour/QuickTourModal';
 import WhatsNewModal from '../whats-new/WhatsNewModal';
 import { useTourStore } from '../../stores/tour.store';
+import { useAssistantStore } from '../../stores/assistant.store';
 import { ipc } from '../../lib/ipc';
+
+const AssistantDrawer = lazy(() => import('../assistant/AssistantDrawer'));
 
 const HARD_LOCKOUT_STATES = ['unlicensed', 'invalid', 'expired_hard'];
 
@@ -30,6 +33,7 @@ const SIDEBAR_ROUTE_ORDER: Record<string, number> = {
 const ProtectedRoute: React.FC = () => {
   const { isAuthenticated } = useAuthStore();
   const openTour = useTourStore((s) => s.openTour);
+  const isAssistantOpen = useAssistantStore((s) => s.isOpen);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -112,6 +116,11 @@ const ProtectedRoute: React.FC = () => {
       <TaxRegionSettingsSync />
       <QuickTourModal />
       <WhatsNewModal />
+      {isAssistantOpen && (
+        <Suspense fallback={null}>
+          <AssistantDrawer />
+        </Suspense>
+      )}
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0">
         {/* License expiry warning banner */}

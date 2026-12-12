@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Users,
@@ -9,7 +10,6 @@ import {
   Shield,
   ToggleLeft,
   ToggleRight,
-  Loader2,
   AlertCircle,
   LogIn,
   LogOut,
@@ -113,6 +113,11 @@ const StaffPage: React.FC = () => {
   } = useStaff();
 
   const [activeTab, setActiveTab] = useState<StaffTab>('list');
+  const location = useLocation();
+  useEffect(() => {
+    const tabParam = new URLSearchParams(location.search).get('tab') as StaffTab | null;
+    if (tabParam && ['list', 'attendance', 'roles'].includes(tabParam)) setActiveTab(tabParam);
+  }, [location.search]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffType | null>(null);
   const [formData, setFormData] = useState<StaffFormData>(emptyForm);

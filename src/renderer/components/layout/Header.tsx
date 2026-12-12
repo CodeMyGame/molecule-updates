@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/auth.store';
 import { useUIStore } from '../../stores/ui.store';
-import toast from 'react-hot-toast';
 import { useBillingStore } from '../../stores/billing.store';
 import { useDaySessionStore } from '../../stores/daySession.store';
 import { useSharedTicker } from '../../hooks/useSharedTimer';

@@ -1,17 +1,13 @@
 import * as orderRepo from '../db/repositories/order.repo';
 import * as kotRepo from '../db/repositories/kot.repo';
 
-import * as tableRepo from '../db/repositories/table.repo';
-
 import * as inventoryService from './inventory.service';
-
-import { format } from 'date-fns';
 
 import { getDb } from '../db/connection';
 
 import { logger } from '../utils/logger';
 
-import type { CreateOrderDTO, Order, OrderItem, CartItem } from '../../shared/types/order.types';
+import type { CreateOrderDTO, Order, OrderItem } from '../../shared/types/order.types';
 
 import { OrderStatus, TableStatus } from '../../shared/enums';
 
@@ -85,52 +81,6 @@ export function createOrder(data: CreateOrderDTO): Order & { items: OrderItem[] 
 
   return orderRepo.getById(order.id)!;
 
-}
-
-
-
-export function calculateTotals(
-  items: CartItem[],
-  discount?: { type: 'percentage' | 'flat' | 'percent'; value: number },
-): {
-  subtotal: number;
-  taxAmount: number;
-  discountAmount: number;
-  grandTotal: number;
-  roundOff: number;
-} {
-  let subtotal = 0;
-  for (const item of items) {
-    subtotal += item.unitPrice * item.quantity;
-  }
-
-  let discountAmount = 0;
-  if (discount && typeof discount.value === 'number' && !isNaN(discount.value)) {
-    const discType = discount.type === 'percent' ? 'percentage' : discount.type;
-    if (discType === 'percentage') {
-      const clampedPct = Math.max(0, Math.min(100, discount.value));
-      discountAmount = Math.round((subtotal * clampedPct) / 100);
-    } else {
-      const clampedFlat = Math.max(0, Math.min(subtotal, discount.value));
-      discountAmount = Math.min(clampedFlat, subtotal);
-    }
-    discountAmount = Math.max(0, Math.min(subtotal, discountAmount));
-  }
-
-  // Tax is calculated on post-discount amounts (proportional reduction per item)
-  const discountRatio = subtotal > 0 ? discountAmount / subtotal : 0;
-  let taxAmount = 0;
-  for (const item of items) {
-    const itemTotal = item.unitPrice * item.quantity;
-    const discountedItemTotal = Math.round(itemTotal * (1 - discountRatio));
-    taxAmount += Math.round((discountedItemTotal * item.taxRate) / 100);
-  }
-
-  const total = subtotal - discountAmount + taxAmount;
-  const roundOff = Math.round(total / 100) * 100 - total;
-  const grandTotal = total + roundOff;
-
-  return { subtotal, taxAmount, discountAmount, grandTotal, roundOff };
 }
 
 

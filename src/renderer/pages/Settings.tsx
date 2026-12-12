@@ -12,7 +12,6 @@ import {
   Save,
   Upload,
   Download,
-  TestTube,
   ToggleLeft,
   ToggleRight,
   Lock,
@@ -38,12 +37,9 @@ import {
   Wifi,
   RefreshCw,
   Copy,
-  GripVertical,
   Eye,
   EyeOff,
   RotateCcw,
-  History,
-  Image as ImageIcon,
   Cloud,
   Gift,
   Share2,
@@ -58,10 +54,6 @@ import {
   BarChart3,
   Activity,
   Flame,
-  ChefHat,
-  Wine,
-  Cake,
-  GitFork,
 } from 'lucide-react';
 import { useLicenseStore } from '../stores/license.store';
 import { downloadAllOrdersAsExcel } from '../lib/orderExport';
@@ -74,7 +66,6 @@ import { useWhatsNewStore } from '../stores/whatsNew.store';
 import { ipc } from '../lib/ipc';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import i18n from '../lib/i18n';
 import { LOCALE_CODES, type LocaleCode } from '../locales';
 import {
   COUNTRIES,

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   QrCode,
@@ -10,27 +11,17 @@ import {
   Check,
   RefreshCw,
   Palette,
-  Sliders,
   Wifi,
-  UtensilsCrossed,
-  Layers,
   Image as ImageIcon,
   ExternalLink,
-  Eye,
-  Sparkles,
-  Info,
-  CheckCircle2,
   AlertCircle,
-  Cloud,
   Globe,
   UploadCloud,
-  Terminal,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ipc } from '../lib/ipc';
 import {
   generateMenuCanvas,
-  downloadMenuImage,
   type MenuTheme,
   type MenuDataPayload,
   MENU_THEME_CATALOG,
@@ -44,6 +35,13 @@ type StudioTab = 'live-preview' | 'menu-image' | 'standalone-qr';
 const QrMenuStudio: React.FC = () => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<StudioTab>('live-preview');
+  const location = useLocation();
+  useEffect(() => {
+    const tabParam = new URLSearchParams(location.search).get('tab') as StudioTab | null;
+    if (tabParam && ['live-preview', 'menu-image', 'standalone-qr'].includes(tabParam)) {
+      setActiveTab(tabParam);
+    }
+  }, [location.search]);
 
   // Menu data from backend
   const [menuData, setMenuData] = useState<MenuDataPayload | null>(null);
@@ -79,10 +77,8 @@ const QrMenuStudio: React.FC = () => {
   const [urlMode, setUrlMode] = useState<'cloud' | 'lan' | 'custom'>('cloud');
   const [cloudDomain, setCloudDomain] = useState<string>('https://molecule-e2e95.web.app');
   const [customerSlug, setCustomerSlug] = useState<string>('one-bite');
-  const [exportingFirebase, setExportingFirebase] = useState(false);
   const [syncingCloud, setSyncingCloud] = useState(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
-  const [copiedDeployCmd, setCopiedDeployCmd] = useState(false);
 
   const [previewDevice, setPreviewDevice] = useState<'tablet' | 'phone'>('tablet');
   const tabletScrollRef = useRef<HTMLDivElement | null>(null);
@@ -242,14 +238,6 @@ const QrMenuStudio: React.FC = () => {
     return base;
   };
 
-  const getTargetUrlForTable = (tableId: number | 'general'): string => {
-    const base = getBaseMenuUrl();
-    if (tableId === 'general') return base;
-    const tableObj = menuData?.tables.find((t) => t.id === tableId);
-    const tableName = tableObj ? tableObj.name : `Table ${tableId}`;
-    return `${base}?table=${encodeURIComponent(tableName)}&tableId=${tableId}`;
-  };
-
   const activeTargetUrl = getBaseMenuUrl();
 
   // Re-generate Menu Image Preview when options change
@@ -373,44 +361,6 @@ const QrMenuStudio: React.FC = () => {
       setSyncingCloud(false);
     }
   };
-
-  // Export Menu Package for Firebase Hosting
-  const handleExportFirebaseMenu = async () => {
-    setExportingFirebase(true);
-    try {
-      if (typeof window !== 'undefined' && (window as any).electronAPI?.qrMenu?.exportFirebaseMenu) {
-        const res = await ipc<any>((window as any).electronAPI.qrMenu.exportFirebaseMenu(customerSlug));
-        toast.success(`Menu exported for customer path /m/${res.slug}!`);
-      } else {
-        // Browser fallback: download JSON file directly
-        const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(menuData, null, 2));
-        const dlAnchor = document.createElement('a');
-        dlAnchor.setAttribute('href', dataStr);
-        dlAnchor.setAttribute('download', `${customerSlug || 'menu'}.json`);
-        document.body.appendChild(dlAnchor);
-        dlAnchor.click();
-        dlAnchor.remove();
-        toast.success(`Downloaded ${customerSlug || 'menu'}.json! Place into out/renderer/menus/ to deploy.`);
-      }
-    } catch (err: any) {
-      console.error('Failed to export Firebase menu:', err);
-      toast.error(err?.message || 'Failed to export menu');
-    } finally {
-      setExportingFirebase(false);
-    }
-  };
-
-  const copyDeployCmd = () => {
-    navigator.clipboard.writeText('npm run deploy:firebase').then(() => {
-      setCopiedDeployCmd(true);
-      setTimeout(() => setCopiedDeployCmd(false), 2500);
-      toast.success('Copied: npm run deploy:firebase');
-    });
-  };
-
-
-
-
 
   // Download Menu Image
   const handleDownloadMenuImage = () => {

@@ -213,10 +213,6 @@ let cachedPeriods: {
   year: Record<string, unknown>;
 } | null = null;
 
-export function invalidatePeriodCache(): void {
-  cachedPeriods = null;
-}
-
 /**
  * Build the live dashboard payload for a given date (defaults to today).
  * Tier 1 (performance) + Tier 2 (loss prevention), all from existing reports.

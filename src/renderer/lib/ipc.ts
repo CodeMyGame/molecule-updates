@@ -89,15 +89,3 @@ export async function ipc<T>(promise: Promise<IPCResult<T> | T>): Promise<T> {
   // Otherwise return the raw result
   return result as T;
 }
-
-/**
- * Safe accessor for electronAPI, useful in environments where preload may not be loaded.
- */
-export function getElectronAPI(): ElectronAPI {
-  if (!window.electronAPI) {
-    throw new Error(
-      'electronAPI is not available. Ensure the preload script is loaded correctly.'
-    );
-  }
-  return window.electronAPI;
-}

@@ -17,12 +17,14 @@ import {
   Sun,
   Moon,
   QrCode,
+  Bot,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../stores/auth.store';
 import { useBillingStore } from '../../stores/billing.store';
 import { useDaySessionStore } from '../../stores/daySession.store';
 import { useUIStore } from '../../stores/ui.store';
+import { useAssistantStore } from '../../stores/assistant.store';
 import { ipc } from '../../lib/ipc';
 import Tooltip from '../common/Tooltip';
 import { useTranslation } from 'react-i18next';
@@ -80,6 +82,8 @@ const Sidebar: React.FC = () => {
   const fetchDaySession = useDaySessionStore((s) => s.fetch);
   const setDaySession = useDaySessionStore((s) => s.setSession);
   const { sidebarCollapsed, toggleSidebar } = useUIStore();
+  const isAssistantOpen = useAssistantStore((s) => s.isOpen);
+  const toggleAssistant = useAssistantStore((s) => s.toggleAssistant);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -283,6 +287,20 @@ const Sidebar: React.FC = () => {
       <div data-tour="day-session-toggle" className="border-t border-gray-800/80 px-2 py-2 flex flex-col gap-1.5 bg-gray-950/40">
         {sidebarCollapsed ? (
           <>
+            <Tooltip text="AI Assistant" position="right" className="w-full">
+              <button
+                onClick={() => void toggleAssistant(location.pathname)}
+                title="AI Assistant"
+                aria-label="AI Assistant"
+                className={`flex items-center justify-center w-9 h-9 mx-auto rounded-xl border transition-all ${
+                  isAssistantOpen
+                    ? 'text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 border-purple-400 shadow-xs'
+                    : 'text-purple-300 bg-gradient-to-br from-indigo-500/15 via-purple-500/15 to-fuchsia-500/15 hover:from-indigo-500/30 hover:to-fuchsia-500/30 border-purple-700/50'
+                }`}
+              >
+                <Bot size={15} />
+              </button>
+            </Tooltip>
             <Tooltip text={t('header.newOrder')} position="right" className="w-full">
               <button
                 onClick={handleNewOrder}
@@ -308,6 +326,19 @@ const Sidebar: React.FC = () => {
           </>
         ) : (
           <>
+            <button
+              onClick={() => void toggleAssistant(location.pathname)}
+              title="AI Assistant"
+              aria-label="AI Assistant"
+              className={`flex items-center justify-center gap-1.5 w-full py-1.5 px-2 rounded-lg text-xs font-semibold border transition-all truncate ${
+                isAssistantOpen
+                  ? 'text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 border-purple-400 shadow-xs'
+                  : 'text-purple-200 bg-gradient-to-r from-indigo-950/60 via-purple-950/60 to-fuchsia-950/60 hover:from-indigo-900/60 hover:to-fuchsia-900/60 border-purple-700/50'
+              }`}
+            >
+              <Bot size={13} className="shrink-0" />
+              <span className="truncate">AI Assistant</span>
+            </button>
             <button
               onClick={handleNewOrder}
               className="flex items-center justify-center gap-1.5 w-full py-1.5 px-2 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 active:bg-blue-700 transition-all shadow-xs truncate"

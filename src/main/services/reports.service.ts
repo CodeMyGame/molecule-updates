@@ -39,20 +39,6 @@ function getCoinTotals(startDate: string, endDate: string): { coinsRedeemed: num
   return { coinsRedeemed: row?.coins_redeemed ?? 0, coinsEarned: row?.coins_earned ?? 0 };
 }
 
-/** Query coin totals for a specific date */
-function getCoinTotalsForDate(date: string): { coinsRedeemed: number; coinsEarned: number } {
-  const db = getDb();
-  const row = db.prepare(`
-    SELECT
-      COALESCE(SUM(CASE WHEN lt.points < 0 THEN ABS(lt.points) * 100 ELSE 0 END), 0) AS coins_redeemed,
-      COALESCE(SUM(CASE WHEN lt.points > 0 THEN lt.points ELSE 0 END), 0) AS coins_earned
-    FROM loyalty_transactions lt
-    JOIN orders o ON lt.order_id = o.id
-    WHERE DATE(lt.created_at) = ? AND o.status = 'completed'
-  `).get(date) as any;
-  return { coinsRedeemed: row?.coins_redeemed ?? 0, coinsEarned: row?.coins_earned ?? 0 };
-}
-
 export function dailySales(dateRange: DateRangeFilter): DailySalesReport[] {
   const db = getDb();
   const { startDate, endDate } = normalizeDateRange(dateRange);

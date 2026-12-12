@@ -216,24 +216,6 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-function extractToken(reqUrl: URL, req: IncomingMessage): string {
-  const auth = req.headers['authorization'];
-  if (typeof auth === 'string') {
-    const m = auth.match(/^Bearer\s+(.+)$/i);
-    if (m) return m[1];
-  }
-  return reqUrl.searchParams.get('token') ?? '';
-}
-
-function tokenMatches(provided: string, expected: string): boolean {
-  if (provided.length !== expected.length) return false;
-  try {
-    return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
-  } catch {
-    return false;
-  }
-}
-
 type AuthFail = 'role_disabled';
 
 function authorizeDetailed(
@@ -244,10 +226,6 @@ function authorizeDetailed(
   // Only gate by whether the role is enabled in Settings; no token check.
   if (!isRoleEnabled(role)) return { ok: false, reason: 'role_disabled' };
   return { ok: true };
-}
-
-function authorize(reqUrl: URL, req: IncomingMessage, role: Role): boolean {
-  return authorizeDetailed(reqUrl, req, role).ok;
 }
 
 // Build the KOT-creation logic mirroring the IPC handler in ipc/index.ts.

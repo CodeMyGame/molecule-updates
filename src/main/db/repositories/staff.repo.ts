@@ -1,7 +1,7 @@
 import { getDb } from '../connection';
 import bcrypt from 'bcryptjs';
 import { Worker } from 'worker_threads';
-import type { Staff, Role, Attendance, CreateStaffDTO } from '../../../shared/types/staff.types';
+import type { Staff, Attendance, CreateStaffDTO } from '../../../shared/types/staff.types';
 
 // In-memory verified PIN cache (pin -> staffId) to make repeat unlocks instantaneous (0ms)
 const pinCache = new Map<string, number>();
@@ -186,40 +186,6 @@ export async function findByPinAsync(pin: string): Promise<Staff | undefined> {
     }
   }
 
-  return undefined;
-}
-
-export function findByPin(pin: string): Staff | undefined {
-  const db = getDb();
-
-  const cachedStaffId = pinCache.get(pin);
-  if (cachedStaffId !== undefined) {
-    const cachedRow = db.prepare(`
-      SELECT s.*, r.name AS role_name, r.permissions AS role_permissions
-      FROM staff s
-      JOIN roles r ON s.role_id = r.id
-      WHERE s.id = ? AND s.is_active = 1
-    `).get(cachedStaffId) as any;
-
-    if (cachedRow) {
-      return mapStaffWithRole(cachedRow);
-    }
-    pinCache.delete(pin);
-  }
-
-  const rows = db.prepare(`
-    SELECT s.*, r.name AS role_name, r.permissions AS role_permissions
-    FROM staff s
-    JOIN roles r ON s.role_id = r.id
-    WHERE s.is_active = 1
-  `).all() as any[];
-
-  for (const row of rows) {
-    if (bcrypt.compareSync(pin, row.pin_hash)) {
-      pinCache.set(pin, row.id);
-      return mapStaffWithRole(row);
-    }
-  }
   return undefined;
 }
 

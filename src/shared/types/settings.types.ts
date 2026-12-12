@@ -1,5 +1,3 @@
-import { DaySessionStatus } from '../enums';
-
 export interface Restaurant {
   id: number;
   name: string;

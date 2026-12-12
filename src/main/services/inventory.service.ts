@@ -1,7 +1,5 @@
 import { getDb } from '../db/connection';
-import * as inventoryRepo from '../db/repositories/inventory.repo';
 import { StockTransactionType } from '../../shared/enums';
-import type { InventoryItem } from '../../shared/types/inventory.types';
 
 export function deductForOrder(orderId: number): void {
   const db = getDb();
@@ -144,8 +142,4 @@ export function deductForOrder(orderId: number): void {
   });
 
   deductInTransaction();
-}
-
-export function checkLowStock(): InventoryItem[] {
-  return inventoryRepo.getLowStock();
 }

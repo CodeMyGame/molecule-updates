@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
@@ -19,10 +20,8 @@ import {
   BarChart2,
   Calendar,
   Download,
-  Layers,
   ChevronDown,
   ChevronRight,
-  Filter,
   Loader2,
 } from 'lucide-react';
 import DataTable from '../components/common/DataTable';
@@ -122,6 +121,15 @@ const Inventory: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [stockFilter, setStockFilter] = useState<string>('all');
+  const location = useLocation();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const tabParam = params.get('tab') as TabKey | null;
+    const validTabs: TabKey[] = ['stock', 'purchaseOrders', 'suppliers', 'recipes', 'consumption', 'wastage'];
+    if (tabParam && validTabs.includes(tabParam)) setActiveTab(tabParam);
+    const filterParam = params.get('filter');
+    if (filterParam && ['all', 'low', 'out', 'ok'].includes(filterParam)) setStockFilter(filterParam);
+  }, [location.search]);
 
   // Modal states
   const [showAddItem, setShowAddItem] = useState(false);

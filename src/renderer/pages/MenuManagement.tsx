@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Plus,
@@ -17,7 +17,6 @@ import {
   Leaf,
   Circle,
   FolderPlus,
-  Image as ImageIcon,
   X,
   Loader2,
   PlusCircle,
@@ -28,7 +27,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   UtensilsCrossed,
-  Tag,
   Infinity as InfinityIcon,
   RefreshCw,
 } from 'lucide-react';
@@ -157,6 +155,14 @@ const MenuManagement: React.FC = () => {
 
   // Enterprise Quick Filter states
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
+  const location = useLocation();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const tabParam = params.get('tab') as ActiveTab | null;
+    if (tabParam && ['items', 'combos', 'addons'].includes(tabParam)) setActiveTab(tabParam);
+    const stockParam = params.get('stock') as StockFilter | null;
+    if (stockParam && ['all', 'in_stock', 'low_stock', 'out_of_stock'].includes(stockParam)) setStockFilter(stockParam);
+  }, [location.search]);
   const [dietFilter, setDietFilter] = useState<DietFilter>('all');
   const [stationFilter, setStationFilter] = useState<string>('all');
   const [categorySearch, setCategorySearch] = useState<string>('');

@@ -44,7 +44,6 @@ import { getDb, getDbPath, closeDb } from '../db/connection';
 import { OrderStatus } from '../../shared/enums';
 import { WHATSAPP_FEATURE_ENABLED } from '../../shared/featureFlags';
 import { mergeLayout, BILL_FIELD_DEFS, isFieldVisible } from '../../shared/receipt-layout';
-import QRCode from 'qrcode';
 import { renderBillText, buildSampleBillModel, DEFAULT_BILL_LABELS, ReceiptItemStyle, generateUpiUrl, normalizePrintMode } from '../../shared/receipt-render';
 import { QrStyle, renderQrDataUri } from '../../shared/qr-render';
 import * as billingService from '../services/billing.service';

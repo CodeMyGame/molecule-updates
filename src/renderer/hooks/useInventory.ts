@@ -4,7 +4,6 @@ import type {
   InventoryItem,
   Supplier,
   PurchaseOrder,
-  POItem,
   StockTransaction,
   Recipe,
 } from '../../shared/types/inventory.types';

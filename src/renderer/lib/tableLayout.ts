@@ -21,24 +21,6 @@ export function reorderIdsByDrop(
 }
 
 /**
- * Moves a table earlier (-1) or later (+1) in the ordered list, returning the new ID list or null.
- */
-export function moveIdByDelta(
-  orderedTables: readonly { id: number }[],
-  tableId: number,
-  delta: -1 | 1
-): number[] | null {
-  const ids = orderedTables.map((t) => t.id);
-  const idx = ids.indexOf(tableId);
-  const targetIdx = idx + delta;
-  if (idx === -1 || targetIdx < 0 || targetIdx >= ids.length) return null;
-  const next = [...ids];
-  const [moved] = next.splice(idx, 1);
-  next.splice(targetIdx, 0, moved);
-  return next;
-}
-
-/**
  * Computes tidy non-overlapping canvas percentage coordinates for a list of tables.
  */
 export function computeAutoCanvasPositions(

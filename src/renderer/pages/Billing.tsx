@@ -36,7 +36,6 @@ import { useOrders } from '../hooks/useOrders';
 import { ipc } from '../lib/ipc';
 import { formatCurrency, compareTableNames, formatElapsedDuration } from '../lib/formatters';
 import { useTableGridDrag } from '../hooks/useTableDrag';
-import { ORDER_TYPES } from '../lib/constants';
 import { useSettings } from '../hooks/useSettings';
 import MenuGrid from '../components/billing/MenuGrid';
 import CartPanel from '../components/billing/CartPanel';
@@ -825,15 +824,6 @@ const Billing: React.FC = () => {
     }
   }, [activeOrders, ordersLoading, t, tables, refreshTables]);
 
-  // Auto-open payment modal if navigated with ?action=pay, then clear it so subsequent table selects don't re-open it
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (params.get('action') === 'pay' && currentOrderId) {
-      setShowPayment(true);
-      navigate(location.pathname, { replace: true });
-    }
-  }, [location.search, currentOrderId, navigate, location.pathname]);
-
   // Helper to load a table's existing order into the cart
   const loadTableOrder = useCallback(
     async (tableId: number) => {
@@ -891,6 +881,30 @@ const Billing: React.FC = () => {
     },
     [loadOrderIntoCart, resetForNewTable, settings.default_tax_rate, i18n.language]
   );
+
+  // Sync deep-link query params (?tableId=X, ?action=pay|preview) from AI Assistant or shortcuts
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const tableIdParam = params.get('tableId');
+    const action = params.get('action');
+    if (tableIdParam) {
+      const tid = parseInt(tableIdParam, 10);
+      if (!Number.isNaN(tid) && selectedTableId !== tid) {
+        void loadTableOrder(tid);
+        return;
+      }
+      if (!action && !Number.isNaN(tid) && selectedTableId === tid) {
+        navigate(location.pathname, { replace: true });
+      }
+    }
+    if (action === 'pay' && (currentOrderId || cart.length > 0)) {
+      setShowPayment(true);
+      navigate(location.pathname, { replace: true });
+    } else if (action === 'preview' && (currentOrderId || cart.length > 0)) {
+      setShowBillPreview(true);
+      navigate(location.pathname, { replace: true });
+    }
+  }, [location.search, selectedTableId, currentOrderId, cart.length, loadTableOrder, navigate, location.pathname]);
 
   // Handle table switch — auto-save unsaved cart, then load existing order or start fresh
   const handleTableSwitch = useCallback(
@@ -1085,52 +1099,6 @@ const Billing: React.FC = () => {
     }
   };
 
-  const handleTransferOrder = useCallback(
-    async (targetTableId: number) => {
-      if (!transferMenu) return;
-      try {
-        await ipc(window.electronAPI.orders.moveTable(transferMenu.orderId, targetTableId));
-        const targetName = tables.find((t) => t.id === targetTableId)?.name ?? `Table ${targetTableId}`;
-        toast.success(t('billingPage.orderTransferredTo', { name: targetName }));
-        if (selectedTableId === transferMenu.sourceTableId) {
-          await loadTableOrder(targetTableId);
-        }
-        refreshTables();
-      } catch (err: any) {
-        toast.error(err?.message ?? t('billingPage.transferFailed'));
-      } finally {
-        setTransferMenu(null);
-      }
-    },
-    [transferMenu, tables, selectedTableId, loadTableOrder, refreshTables]
-  );
-
-  const handleMergeOrders = useCallback(
-    async (targetTableId: number) => {
-      if (!transferMenu) return;
-      try {
-        const targetOrder = await ipc<any>(window.electronAPI.orders.getByTable(targetTableId));
-        if (!targetOrder) { toast.error(t('billingPage.noOrderOnTargetTable')); return; }
-        // Merge source order INTO target order
-        await ipc(window.electronAPI.orders.mergeBills(transferMenu.orderId, targetOrder.id));
-        const targetName = tables.find((t) => t.id === targetTableId)?.name ?? `Table ${targetTableId}`;
-        toast.success(t('billingPage.ordersMergedInto', { name: targetName }));
-        // If viewing source table, switch to target
-        if (selectedTableId === transferMenu.sourceTableId) {
-          await loadTableOrder(targetTableId);
-        } else if (selectedTableId === targetTableId) {
-          await loadTableOrder(targetTableId);
-        }
-        refreshTables();
-      } catch (err: any) {
-        toast.error(err?.message ?? t('billingPage.mergeFailed'));
-      } finally {
-        setTransferMenu(null);
-      }
-    },
-    [transferMenu, tables, selectedTableId, loadTableOrder, refreshTables]
-  );
-
   const handleOpenSplitBill = useCallback(
     async (targetOrderId?: number, targetSourceTableId?: number) => {
       const ordId = targetOrderId ?? transferMenu?.orderId;
@@ -1179,51 +1147,10 @@ const Billing: React.FC = () => {
     });
   }, [currentOrderId, selectedTableId, tables]);
 
-  const handleOpenCartMerge = useCallback(() => {
-    if (!currentOrderId) return;
-    const tbl = tables.find((t) => t.id === selectedTableId) || {
-      id: selectedTableId ?? 0,
-      name: selectedTableId ? `Table ${selectedTableId}` : `Order #${currentOrderId}`,
-      capacity: 1,
-      shape: 'rectangle',
-      posX: 0,
-      posY: 0,
-      floorId: 0,
-      status: 'occupied' as any,
-    };
-    setTransferMergeModal({ mode: 'merge', table: tbl, orderId: currentOrderId });
-  }, [currentOrderId, selectedTableId, tables]);
-
   const handleOpenCartSplit = useCallback(() => {
     if (!currentOrderId) return;
     handleOpenSplitBill(currentOrderId, selectedTableId ?? 0);
   }, [currentOrderId, selectedTableId, handleOpenSplitBill]);
-
-  const _handleOpenSplitBillOld = useCallback(
-    async () => {
-      if (!transferMenu) return;
-      try {
-        const order = await ipc<any>(window.electronAPI.orders.getById(transferMenu.orderId));
-        if (!order?.items?.length) { toast.error(t('billingPage.noItemsToSplit')); return; }
-        setSplitModal({
-          orderId: transferMenu.orderId,
-          sourceTableId: transferMenu.sourceTableId,
-          items: order.items.map((oi: any) => ({
-            id: oi.id,
-            name: oi.name,
-            quantity: oi.quantity,
-            total: (oi.unitPrice ?? oi.unit_price) * oi.quantity,
-            selected: false,
-          })),
-          step: 'items',
-        });
-      } catch (err: any) {
-        toast.error(err?.message ?? t('billingPage.failedToLoadOrder'));
-      }
-      setTransferMenu(null);
-    },
-    [transferMenu]
-  );
 
   const handleFreeTable = useCallback(async () => {
     if (!transferMenu) return;

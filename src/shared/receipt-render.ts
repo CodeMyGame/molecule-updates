@@ -160,12 +160,6 @@ export function formatKotItemLines(
   }
 }
 
-export function formatKotItemLine(
-  name: string, quantity: number, index: number, style: ReceiptItemStyle, width: number
-): string {
-  return formatKotItemLines(name, quantity, index, style, width)[0];
-}
-
 function labelFor(cfg: ReceiptFieldConfig, labels: Record<string, string>): string {
   return cfg.label ?? labels[cfg.id] ?? '';
 }

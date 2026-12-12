@@ -1,5 +1,5 @@
 import { getDb } from '../connection';
-import type { Setting, Restaurant, DaySession } from '../../../shared/types/settings.types';
+import type { Restaurant } from '../../../shared/types/settings.types';
 import type { Role } from '../../../shared/types/staff.types';
 
 export function get(key: string): string | undefined {
@@ -14,16 +14,6 @@ export function set(key: string, value: string, category: string): void {
     INSERT INTO settings (key, value, category) VALUES (?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, category = excluded.category
   `).run(key, value, category);
-}
-
-export function getAll(category?: string): Setting[] {
-  const db = getDb();
-  if (category) {
-    const rows = db.prepare('SELECT * FROM settings WHERE category = ? ORDER BY key').all(category) as any[];
-    return rows.map(mapSetting);
-  }
-  const rows = db.prepare('SELECT * FROM settings ORDER BY category, key').all() as any[];
-  return rows.map(mapSetting);
 }
 
 export function getRestaurant(): Restaurant | undefined {
@@ -81,13 +71,5 @@ export function updateRole(id: number, permissions: string[]): Role | undefined 
     id: row.id,
     name: row.name,
     permissions: JSON.parse(row.permissions),
-  };
-}
-
-function mapSetting(row: any): Setting {
-  return {
-    key: row.key,
-    value: row.value,
-    category: row.category,
   };
 }

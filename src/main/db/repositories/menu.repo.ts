@@ -97,24 +97,6 @@ export function getItems(categoryId?: number): (MenuItem & { categoryName: strin
   }));
 }
 
-export function getItemById(id: number): (MenuItem & { variations: ItemVariation[]; addonGroups: (AddonGroup & { addons: Addon[] })[] }) | undefined {
-  const db = getDb();
-  const row = db.prepare(`
-    SELECT id, name, short_code, category_id, base_price, tax_rate,
-           is_veg, is_available, image_path, sort_order, station,
-           stock_quantity, low_stock_threshold
-    FROM menu_items WHERE id = ?
-  `).get(id) as any;
-
-  if (!row) return undefined;
-
-  const item = mapItem(row);
-  const variations = getVariations(id);
-  const addonGroups = getAddons(id);
-
-  return { ...item, variations, addonGroups };
-}
-
 export function createItem(data: CreateMenuItemDTO): MenuItem {
   const db = getDb();
   const stockQty = data.stockQuantity !== undefined && data.stockQuantity !== null

@@ -2,7 +2,6 @@
 import fetch from 'node-fetch';
 import fs from 'fs';
 import path from 'path';
-import { app } from 'electron';
 import * as settingsRepo from '../db/repositories/settings.repo';
 import {
   getQrMenuData,

@@ -10,9 +10,7 @@ import {
   MessageCircle,
   ArrowRightLeft,
   AlertCircle,
-  Check,
   RotateCcw,
-  Plus,
   Calculator,
   EyeOff,
 } from 'lucide-react';

@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { Printer } from 'lucide-react';

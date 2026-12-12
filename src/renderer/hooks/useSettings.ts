@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { ipc } from '../lib/ipc';
-import type { Restaurant, Setting, DaySession } from '../../shared/types/settings.types';
+import type { Restaurant, DaySession } from '../../shared/types/settings.types';
 import type { Role } from '../../shared/types/staff.types';
 
 interface UseSettingsReturn {
