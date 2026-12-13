@@ -113,7 +113,11 @@ const DiscountModal: React.FC<DiscountModalProps> = ({ isOpen, onClose }) => {
   const handleQuickPercent = useCallback((pct: number) => {
     setDiscountType('percent');
     setValueInput(String(pct));
-  }, []);
+    if (!reason.trim() && presetTranslated.length > 0) {
+      setOtherPresetActive(false);
+      setReason(presetTranslated[0].label);
+    }
+  }, [reason, presetTranslated]);
 
   const isPresetSelected = (key: (typeof PRESET_KEYS)[number], label: string) => {
     if (key === 'presetOther') return otherPresetActive;
@@ -168,7 +172,6 @@ const DiscountModal: React.FC<DiscountModalProps> = ({ isOpen, onClose }) => {
             <button
               onClick={() => {
                 setDiscountType('percent');
-                setValueInput('');
               }}
               className={`flex items-center justify-center gap-2 p-3 rounded-lg border text-sm
                 font-medium transition-colors
@@ -184,7 +187,6 @@ const DiscountModal: React.FC<DiscountModalProps> = ({ isOpen, onClose }) => {
             <button
               onClick={() => {
                 setDiscountType('flat');
-                setValueInput('');
               }}
               className={`flex items-center justify-center gap-2 p-3 rounded-lg border text-sm
                 font-medium transition-colors

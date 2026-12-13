@@ -79,8 +79,10 @@ const Customers: React.FC = () => {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [loyaltyTransactions, setLoyaltyTransactions] = useState<LoyaltyTransaction[]>([]);
   const [formData, setFormData] = useState<CustomerFormData>(emptyForm);
+  const [formError, setFormError] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const [loyaltyPoints, setLoyaltyPoints] = useState('');
+  const [loyaltyError, setLoyaltyError] = useState('');
   const [loyaltyLoading, setLoyaltyLoading] = useState(false);
   const [pastOrders, setPastOrders] = useState<PastOrder[]>([]);
 
@@ -103,10 +105,12 @@ const Customers: React.FC = () => {
 
   const handleOpenAdd = () => {
     setFormData(emptyForm);
+    setFormError('');
     setShowAddModal(true);
   };
 
   const handleOpenEdit = (customer: Customer) => {
+    setFormError('');
     setFormData({
       phone: customer.phone ?? '',
       address: customer.address ?? '',
@@ -115,17 +119,26 @@ const Customers: React.FC = () => {
   };
 
   const handleSaveCustomer = async () => {
-    if (!formData.phone.trim()) return;
+    const cleanPhone = formData.phone.trim();
+    if (!cleanPhone) {
+      setFormError(t('customers.phoneRequired', 'Phone number is required.'));
+      return;
+    }
+    if (cleanPhone.length < 10) {
+      setFormError(t('customers.phoneMinLength', 'Enter a valid 10-digit phone number.'));
+      return;
+    }
+    setFormError('');
     setSaving(true);
     try {
       if (editingCustomer) {
-        await updateCustomer(editingCustomer.id, { ...formData, name: formData.phone });
+        await updateCustomer(editingCustomer.id, { ...formData, phone: cleanPhone, name: cleanPhone });
         setEditingCustomer(null);
         if (selectedCustomer?.id === editingCustomer.id) {
-          setSelectedCustomer({ ...selectedCustomer, phone: formData.phone, address: formData.address });
+          setSelectedCustomer({ ...selectedCustomer, phone: cleanPhone, address: formData.address });
         }
       } else {
-        await createCustomer({ ...formData, name: formData.phone });
+        await createCustomer({ ...formData, phone: cleanPhone, name: cleanPhone });
         setShowAddModal(false);
       }
     } catch {
@@ -135,11 +148,20 @@ const Customers: React.FC = () => {
     }
   };
 
-  const handleAddLoyalty = async (customerId: number) => {
-    const pts = parseInt(loyaltyPoints, 10);
-    if (isNaN(pts) || pts === 0) return;
+  const handleAddLoyalty = async (customerId: number, mode: 'add' | 'redeem') => {
+    const raw = Math.abs(parseInt(loyaltyPoints, 10));
+    if (isNaN(raw) || raw <= 0) {
+      setLoyaltyError(t('customers.invalidPoints', 'Enter a positive number of points.'));
+      return;
+    }
+    if (mode === 'redeem' && selectedCustomer && raw > selectedCustomer.loyaltyPoints) {
+      setLoyaltyError(t('customers.insufficientPoints', 'Cannot redeem more points than available balance.'));
+      return;
+    }
+    setLoyaltyError('');
+    const delta = mode === 'redeem' ? -raw : raw;
     try {
-      await addLoyaltyPoints(customerId, pts);
+      await addLoyaltyPoints(customerId, delta);
       setLoyaltyPoints('');
       // Refresh loyalty transactions
       const txns = await getLoyaltyTransactions(customerId);
@@ -148,7 +170,7 @@ const Customers: React.FC = () => {
       // Update selected customer points
       if (selectedCustomer?.id === customerId) {
         setSelectedCustomer((prev) =>
-          prev ? { ...prev, loyaltyPoints: prev.loyaltyPoints + pts } : prev
+          prev ? { ...prev, loyaltyPoints: prev.loyaltyPoints + delta } : prev
         );
       }
     } catch {
@@ -175,7 +197,7 @@ const Customers: React.FC = () => {
           <Button variant="secondary" size="sm" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button size="sm" onClick={handleSaveCustomer} loading={saving}>
+          <Button size="sm" onClick={handleSaveCustomer} loading={saving} disabled={formData.phone.trim().length < 10}>
             {editingCustomer ? t('customers.update') : t('customers.addCustomer')}
           </Button>
         </>
@@ -183,17 +205,22 @@ const Customers: React.FC = () => {
     >
       <div className="space-y-3">
         <div>
-          <label className="block text-xs font-semibold text-gray-700 mb-1">
+          <label htmlFor="customer-phone-input" className="block text-xs font-semibold text-gray-700 mb-1">
             {t('customers.phone')} <span className="text-red-500">*</span>
           </label>
           <input
+            id="customer-phone-input"
             type="tel"
             value={formData.phone}
-            onChange={(e) => setFormData({ ...formData, phone: e.target.value.replace(/[^0-9]/g, '') })}
-            className="w-full px-2.5 py-1.5 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none"
+            onChange={(e) => {
+              setFormData({ ...formData, phone: e.target.value.replace(/[^0-9]/g, '') });
+              if (formError) setFormError('');
+            }}
+            className="w-full px-2.5 py-2 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none"
             placeholder={t('customers.phonePlaceholder')}
             maxLength={10}
           />
+          {formError && <p className="mt-1 text-[11px] text-red-600">{formError}</p>}
         </div>
         <div>
           <label className="block text-xs font-semibold text-gray-700 mb-1">{t('customers.address')}</label>
@@ -284,21 +311,28 @@ const Customers: React.FC = () => {
 
             {/* Loyalty management */}
             <div className="bg-white rounded-md border border-gray-200 p-3">
-              <h3 className="text-xs font-semibold text-gray-700 mb-2">{t('customers.manageLoyaltyPoints')}</h3>
-              <div className="flex items-center gap-2">
+              <label htmlFor="customer-loyalty-points" className="block text-xs font-semibold text-gray-700 mb-2">
+                {t('customers.manageLoyaltyPoints')}
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
                 <input
+                  id="customer-loyalty-points"
                   type="number"
+                  min={1}
                   value={loyaltyPoints}
-                  onChange={(e) => setLoyaltyPoints(e.target.value)}
-                  className="w-32 px-2.5 py-1 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none"
+                  onChange={(e) => {
+                    setLoyaltyPoints(e.target.value);
+                    if (loyaltyError) setLoyaltyError('');
+                  }}
+                  className="w-36 px-2.5 py-1.5 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none"
                   placeholder={t('customers.pointsPlaceholder')}
                 />
                 <Button
                   variant="success"
                   size="sm"
                   icon={<Plus size={13} />}
-                  onClick={() => handleAddLoyalty(selectedCustomer.id)}
-                  disabled={!loyaltyPoints || loyaltyPoints === '0'}
+                  onClick={() => handleAddLoyalty(selectedCustomer.id, 'add')}
+                  disabled={!loyaltyPoints || parseInt(loyaltyPoints, 10) <= 0}
                 >
                   {t('customers.addPoints')}
                 </Button>
@@ -306,17 +340,13 @@ const Customers: React.FC = () => {
                   variant="danger"
                   size="sm"
                   icon={<Gift size={13} />}
-                  onClick={() => {
-                    const pts = parseInt(loyaltyPoints, 10);
-                    if (!isNaN(pts) && pts > 0) {
-                      handleAddLoyalty(selectedCustomer.id);
-                    }
-                  }}
-                  disabled={!loyaltyPoints || parseInt(loyaltyPoints, 10) >= 0}
+                  onClick={() => handleAddLoyalty(selectedCustomer.id, 'redeem')}
+                  disabled={!loyaltyPoints || parseInt(loyaltyPoints, 10) <= 0 || selectedCustomer.loyaltyPoints <= 0}
                 >
                   {t('customers.redeem')}
                 </Button>
               </div>
+              {loyaltyError && <p className="mt-1.5 text-[11px] text-red-600">{loyaltyError}</p>}
             </div>
 
             {/* Past Orders / Quick Reorder */}

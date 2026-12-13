@@ -194,6 +194,13 @@ const Billing: React.FC = () => {
   const cart = useBillingStore((s) => s.cart);
   const syncedItemCount = useBillingStore((s) => s.syncedItemCount);
   const [unsavedSwitchTarget, setUnsavedSwitchTarget] = useState<number | null>(null);
+  const [pendingDiscardConfirm, setPendingDiscardConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+  const [tempItemError, setTempItemError] = useState<string>('');
   const applyDiscount = useBillingStore((s) => s.applyDiscount);
   const discount = useBillingStore((s) => s.discount);
   const getSubtotal = useBillingStore((s) => s.getSubtotal);
@@ -254,11 +261,11 @@ const Billing: React.FC = () => {
   const mainRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
 
-  const startDrag = useCallback((onMove: (e: globalThis.MouseEvent) => void) => {
+  const startDrag = useCallback((onMove: (e: globalThis.PointerEvent) => void) => {
     let animId: number | null = null;
-    let latestEvent: globalThis.MouseEvent | null = null;
+    let latestEvent: globalThis.PointerEvent | null = null;
 
-    const throttledMove = (e: globalThis.MouseEvent) => {
+    const throttledMove = (e: globalThis.PointerEvent) => {
       latestEvent = e;
       if (animId === null) {
         animId = requestAnimationFrame(() => {
@@ -275,14 +282,14 @@ const Billing: React.FC = () => {
         cancelAnimationFrame(animId);
         animId = null;
       }
-      document.removeEventListener('mousemove', throttledMove);
-      document.removeEventListener('mouseup', onUp);
+      document.removeEventListener('pointermove', throttledMove);
+      document.removeEventListener('pointerup', onUp);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
     };
 
-    document.addEventListener('mousemove', throttledMove);
-    document.addEventListener('mouseup', onUp);
+    document.addEventListener('pointermove', throttledMove);
+    document.addEventListener('pointerup', onUp);
     document.body.style.cursor = 'col-resize';
     document.body.style.userSelect = 'none';
   }, []);
@@ -298,9 +305,9 @@ const Billing: React.FC = () => {
 
   const onMenuTableHandleDown = useCallback(() => {
     let animId: number | null = null;
-    let latestEvent: globalThis.MouseEvent | null = null;
+    let latestEvent: globalThis.PointerEvent | null = null;
 
-    const onMove = (e: globalThis.MouseEvent) => {
+    const onMove = (e: globalThis.PointerEvent) => {
       latestEvent = e;
       if (animId === null) {
         animId = requestAnimationFrame(() => {
@@ -319,14 +326,14 @@ const Billing: React.FC = () => {
         cancelAnimationFrame(animId);
         animId = null;
       }
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
     };
 
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
     document.body.style.cursor = 'row-resize';
     document.body.style.userSelect = 'none';
   }, []);
@@ -1408,12 +1415,12 @@ const Billing: React.FC = () => {
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         if (e.key === '1') {
           e.preventDefault();
-          if (orderType !== 'dine_in') setOrderType('dine_in');
+          if (orderType !== 'dine_in') requestOrderTypeSwitch('dine_in');
           return;
         }
         if (e.key === '2') {
           e.preventDefault();
-          if (orderType !== 'takeaway') setOrderType('takeaway');
+          if (orderType !== 'takeaway') requestOrderTypeSwitch('takeaway');
           return;
         }
       }
@@ -1472,6 +1479,24 @@ const Billing: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [categories, cart.length, setSelectedCategoryId, setOrderType, handleHoldOrder, handleKot, handlePrintKot]);
 
+  const requestOrderTypeSwitch = useCallback(
+    (nextType: 'dine_in' | 'takeaway') => {
+      if (orderType === nextType) return;
+      const hasUnsaved = cart.length > 0 && (!currentOrderId || cart.length > syncedItemCount);
+      if (hasUnsaved) {
+        setPendingDiscardConfirm({
+          title: t('billingPage.unsavedItems', 'Unsaved Cart Items'),
+          message: t('billingPage.switchOrderTypeConfirm', 'Switching order type will clear your unsaved cart items. Continue?'),
+          confirmLabel: t('billingPage.discardAndSwitch', 'Discard & Switch'),
+          onConfirm: () => setOrderType(nextType),
+        });
+        return;
+      }
+      setOrderType(nextType);
+    },
+    [orderType, cart.length, currentOrderId, syncedItemCount, setOrderType, t]
+  );
+
   const handlePay = useCallback(() => {
     setShowPayment(true);
   }, []);
@@ -1480,11 +1505,23 @@ const Billing: React.FC = () => {
     if (currentOrderId) {
       setOrderToCancelId(currentOrderId);
       setShowCancelOrderModal(true);
+    } else if (cart.length > 0) {
+      setPendingDiscardConfirm({
+        title: t('cart.clearCartTitle', 'Clear Unsaved Cart?'),
+        message: t('cart.clearCartConfirm', {
+          count: cart.length,
+          defaultValue: 'Remove all {{count}} item(s) from the current cart?',
+        }),
+        confirmLabel: t('cart.clearCartAction', 'Clear Cart'),
+        onConfirm: () => {
+          clearCart();
+          toast.success(t('toast.cartCleared'));
+        },
+      });
     } else {
       clearCart();
-      toast.success(t('toast.cartCleared'));
     }
-  }, [currentOrderId, clearCart, t]);
+  }, [currentOrderId, cart.length, clearCart, t]);
 
   const handleConfirmCancelOrder = useCallback(
     async (reason: string, staffId?: number) => {
@@ -1704,11 +1741,7 @@ const Billing: React.FC = () => {
               return (
                 <Tooltip key={key} text={t(tKey)} position="bottom">
                   <button
-                    onClick={() => {
-                      if (orderType !== key) {
-                        setOrderType(key);
-                      }
-                    }}
+                    onClick={() => requestOrderTypeSwitch(key as 'dine_in' | 'takeaway')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold leading-none
                       transition-all select-none cursor-pointer
                       ${
@@ -2011,8 +2044,8 @@ const Billing: React.FC = () => {
             <>
             {/* Horizontal resize handle (VS Code style sash) */}
             <div
-              className="group relative flex-shrink-0 h-1.5 -my-[3px] cursor-row-resize z-20 flex items-center justify-center select-none"
-              onMouseDown={onMenuTableHandleDown}
+              className="group relative flex-shrink-0 h-2.5 -my-[4px] cursor-row-resize z-20 flex items-center justify-center select-none touch-none"
+              onPointerDown={onMenuTableHandleDown}
               title={t('billing.resizeMenuTable', 'Drag to resize')}
             >
               {/* Sash hairline */}
@@ -2079,8 +2112,8 @@ const Billing: React.FC = () => {
                   {/* Floor sidebar resize handle (VS Code style sash) */}
                   {floors.length > 0 && (
                     <div
-                      className="group relative flex-shrink-0 w-1.5 -mx-[3px] cursor-col-resize z-10 flex items-center justify-center select-none"
-                      onMouseDown={onFloorHandleDown}
+                      className="group relative flex-shrink-0 w-2.5 -mx-[4px] cursor-col-resize z-10 flex items-center justify-center select-none touch-none"
+                      onPointerDown={onFloorHandleDown}
                       title={t('billing.resizeFloorSidebar', 'Drag to resize')}
                     >
                       {/* Sash hairline */}
@@ -2093,7 +2126,7 @@ const Billing: React.FC = () => {
 
                   {/* Table grid */}
                   <div className="flex-1 overflow-y-auto p-2 min-w-0">
-                    <div key={`floor-grid-${billingFloorId ?? 'none'}`} className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-2 panel-switch-enter">
+                    <div key={`floor-grid-${billingFloorId ?? 'none'}`} className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-2 panel-switch-enter">
                       {billingFloorTables.map((table) => {
                         const isDragging = billingDragState?.draggedId === table.id;
                         const isDropTarget = billingDragState?.overId === table.id;
@@ -2154,8 +2187,8 @@ const Billing: React.FC = () => {
             <>
             {/* Horizontal resize handle */}
             <div
-              className="group relative flex-shrink-0 h-1.5 -my-[3px] cursor-row-resize z-20 flex items-center justify-center select-none"
-              onMouseDown={onMenuTableHandleDown}
+              className="group relative flex-shrink-0 h-2.5 -my-[4px] cursor-row-resize z-20 flex items-center justify-center select-none touch-none"
+              onPointerDown={onMenuTableHandleDown}
               title={t('billing.resizeMenuTable', 'Drag to resize')}
             >
               {/* Sash hairline */}
@@ -2214,9 +2247,22 @@ const Billing: React.FC = () => {
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  clearCart(true);
+                                  if (cart.length > 0) {
+                                    setPendingDiscardConfirm({
+                                      title: t('tables.discardDraftParcel', 'Discard draft parcel?'),
+                                      message: t('billingPage.discardDraftParcelMsg', {
+                                        count: cart.length,
+                                        defaultValue: 'Discard this draft parcel and clear {{count}} item(s)?',
+                                      }),
+                                      confirmLabel: t('common.discard', 'Discard'),
+                                      onConfirm: () => clearCart(true),
+                                    });
+                                  } else {
+                                    clearCart(true);
+                                  }
                                 }}
-                                className="p-0.5 rounded-full text-emerald-700/70 hover:text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors"
+                                aria-label={t('tables.discardDraftParcel', 'Discard draft parcel')}
+                                className="p-1.5 rounded-full text-emerald-700/70 hover:text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors"
                                 title={t('tables.discardDraftParcel', 'Discard draft parcel')}
                               >
                                 <X size={12} />
@@ -2354,8 +2400,8 @@ const Billing: React.FC = () => {
 
         {/* Cart resize handle (VS Code style sash) */}
         <div
-          className="group relative flex-shrink-0 w-1.5 -mx-[3px] cursor-col-resize z-20 flex items-center justify-center select-none"
-          onMouseDown={onCartHandleDown}
+          className="group relative flex-shrink-0 w-2.5 -mx-[4px] cursor-col-resize z-20 flex items-center justify-center select-none touch-none"
+          onPointerDown={onCartHandleDown}
           title={t('billing.resizeCart', 'Drag to resize')}
         >
           {/* Sash hairline */}
@@ -2441,7 +2487,10 @@ const Billing: React.FC = () => {
                 <input
                   type="number"
                   value={tempItemPrice}
-                  onChange={(e) => setTempItemPrice(e.target.value)}
+                  onChange={(e) => {
+                    setTempItemPrice(e.target.value);
+                    if (tempItemError) setTempItemError('');
+                  }}
                   placeholder="0.00"
                   min="0"
                   step="0.01"
@@ -2451,29 +2500,38 @@ const Billing: React.FC = () => {
                       e.preventDefault();
                       const name = tempItemName.trim();
                       const price = parseFloat(tempItemPrice);
-                      if (!name || !price || price <= 0) return;
+                      if (!name || isNaN(price) || price <= 0) {
+                        setTempItemError(t('billing.tempItemInvalid', 'Enter an item name and a price greater than 0.'));
+                        return;
+                      }
                       const taxRate = resolveTaxRateForCartLine(0, settings.default_tax_rate, i18n.language);
                       addTempItemToCart(name, Math.round(price * 100), taxRate);
                       setTempItemName('');
                       setTempItemPrice('');
+                      setTempItemError('');
                       setShowTempItemModal(false);
                     }
                   }}
                 />
+                {tempItemError && <p className="mt-1 text-xs text-red-500">{tempItemError}</p>}
               </div>
               <button
                 onClick={() => {
                   const name = tempItemName.trim();
                   const price = parseFloat(tempItemPrice);
-                  if (!name || !price || price <= 0) return;
+                  if (!name || isNaN(price) || price <= 0) {
+                    setTempItemError(t('billing.tempItemInvalid', 'Enter an item name and a price greater than 0.'));
+                    return;
+                  }
                   const taxRate = resolveTaxRateForCartLine(0, settings.default_tax_rate, i18n.language);
                   addTempItemToCart(name, Math.round(price * 100), taxRate);
                   setTempItemName('');
                   setTempItemPrice('');
+                  setTempItemError('');
                   setShowTempItemModal(false);
                 }}
-                disabled={!tempItemName.trim() || !parseFloat(tempItemPrice)}
-                className="w-full py-2 text-sm font-medium text-white bg-orange-500 hover:bg-orange-600
+                disabled={!tempItemName.trim() || !(parseFloat(tempItemPrice) > 0)}
+                className="w-full py-2.5 text-sm font-medium text-white bg-orange-500 hover:bg-orange-600
                   dark:bg-orange-600 dark:hover:bg-orange-500 disabled:bg-gray-300 dark:disabled:bg-gray-700
                   disabled:text-gray-500 dark:disabled:text-gray-500 disabled:cursor-not-allowed rounded-lg transition-colors"
               >
@@ -2965,6 +3023,52 @@ const Billing: React.FC = () => {
                   {t('billingPage.discardAndSwitch')}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Generic Unsaved Discard Confirmation Modal (order type switch, clear cart, draft parcel) */}
+      {pendingDiscardConfirm && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 backdrop-blur-[1.5px] animate-fade-in"
+          onClick={() => setPendingDiscardConfirm(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-[340px] overflow-hidden animate-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gray-50 dark:bg-slate-800 px-6 pt-5 pb-4 text-center">
+              <div className="w-11 h-11 rounded-full bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center mx-auto mb-3">
+                <AlertTriangle size={20} className="text-amber-600 dark:text-amber-400" />
+              </div>
+              <h3 className="text-base font-semibold text-gray-900 dark:text-white">{pendingDiscardConfirm.title}</h3>
+            </div>
+            <div className="px-6 py-4">
+              <p className="text-sm text-gray-600 dark:text-slate-300 text-center">{pendingDiscardConfirm.message}</p>
+            </div>
+            <div className="px-6 pb-5 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setPendingDiscardConfirm(null)}
+                className="flex-1 py-2.5 text-sm font-medium text-gray-700 dark:text-slate-200 bg-gray-100 dark:bg-slate-800 rounded-lg hover:bg-gray-200 dark:hover:bg-slate-700 transition-colors"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = pendingDiscardConfirm.onConfirm;
+                  setPendingDiscardConfirm(null);
+                  fn();
+                }}
+                className="flex-1 py-2.5 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors"
+              >
+                {pendingDiscardConfirm.confirmLabel}
+              </button>
             </div>
           </div>
         </div>,

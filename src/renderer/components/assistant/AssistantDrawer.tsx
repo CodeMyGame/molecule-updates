@@ -157,6 +157,7 @@ const AssistantDrawer: React.FC = () => {
     flows,
     messages,
     closeAssistant,
+    toggleAssistant,
     setPreferredLang,
     toggleMessageLang,
     finishTyping,
@@ -175,6 +176,18 @@ const AssistantDrawer: React.FC = () => {
   const [revealedChars, setRevealedChars] = useState<number>(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const userScrolledUpRef = useRef(false);
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        void toggleAssistant(location.pathname);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [toggleAssistant, location.pathname]);
 
   useEffect(() => {
     if (pendingNavigate) {
@@ -184,11 +197,19 @@ const AssistantDrawer: React.FC = () => {
   }, [pendingNavigate, navigate, consumePendingNavigate]);
 
   useEffect(() => {
-    if (isOpen && viewMode === 'chat') {
+    const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
+    if (isOpen && viewMode === 'chat' && !isCoarsePointer) {
       const t = window.setTimeout(() => inputRef.current?.focus(), 40);
       return () => window.clearTimeout(t);
     }
   }, [isOpen, viewMode]);
+
+  // Reset manual scroll lock whenever a new thinking/typing turn starts
+  useEffect(() => {
+    if (isThinking || typingMessageId) {
+      userScrolledUpRef.current = false;
+    }
+  }, [isThinking, typingMessageId]);
 
   // Progressive "AI writing" stream for the newest assistant message
   useEffect(() => {
@@ -231,7 +252,7 @@ const AssistantDrawer: React.FC = () => {
   }, [typingMessageId, messages, preferredLang, finishTyping]);
 
   useEffect(() => {
-    if (scrollRef.current && viewMode === 'chat') {
+    if (scrollRef.current && viewMode === 'chat' && !userScrolledUpRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, isThinking, revealedChars, viewMode]);
@@ -280,6 +301,7 @@ const AssistantDrawer: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isThinking || typingMessageId) return;
     const q = input.trim();
     if (!q) return;
     setInput('');
@@ -287,12 +309,12 @@ const AssistantDrawer: React.FC = () => {
     await askQuestion(q, location.pathname);
   };
 
-  const handleCopyFlow = async (displayFlow: AssistantFlow) => {
-    const cleanText = `${displayFlow.title}\n\n${displayFlow.body.replace(/\*\*/g, '').replace(/`/g, '')}`;
+  const handleCopyContent = async (keyId: string, rawText: string) => {
+    const cleanText = rawText.replace(/\*\*/g, '').replace(/`/g, '');
     try {
       await navigator.clipboard.writeText(cleanText);
-      setCopiedId(displayFlow.id);
-      toast.success(preferredLang === 'hi' ? 'स्टेप्स कॉपी हो गए' : 'Steps copied');
+      setCopiedId(keyId);
+      toast.success(preferredLang === 'hi' ? 'कॉपी हो गया' : 'Copied to clipboard');
       window.setTimeout(() => setCopiedId(null), 1500);
     } catch {
       toast.error('Could not copy to clipboard');
@@ -300,6 +322,7 @@ const AssistantDrawer: React.FC = () => {
   };
 
   const handleNavigate = (route: string) => {
+    closeAssistant();
     navigate(route);
   };
 
@@ -420,7 +443,8 @@ const AssistantDrawer: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setBrowseFilter('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  aria-label="Clear filter"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600"
                 >
                   <X size={12} />
                 </button>
@@ -463,10 +487,19 @@ const AssistantDrawer: React.FC = () => {
       ) : (
         <div
           ref={scrollRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+            userScrolledUpRef.current = !nearBottom;
+          }}
           className="flex-1 overflow-y-auto p-3 space-y-3 bg-gray-50 dark:bg-slate-950"
         >
           {isLoadingKb && messages.length === 0 ? (
-            <div className="text-xs text-gray-500 text-center py-10">Loading POS guides...</div>
+            <div className="space-y-3 py-4">
+              <div className="shimmer h-14 rounded-2xl w-4/5" />
+              <div className="shimmer h-20 rounded-2xl w-full" />
+              <div className="shimmer h-10 rounded-2xl w-2/3" />
+            </div>
           ) : (
             messages.map((msg) => {
               if (msg.role === 'user') {
@@ -505,16 +538,47 @@ const AssistantDrawer: React.FC = () => {
                           <span className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-purple-500 animate-pulse rounded-[1px]" />
                         )}
                       </p>
-                      {!isCurrentlyTyping && msg.hiText && (
+                      {isCurrentlyTyping && !displayFlow ? (
                         <button
                           type="button"
-                          onClick={() => void toggleMessageLang(msg.id)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-semibold transition-colors"
+                          onClick={() => finishTyping(msg.id)}
+                          className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 hover:underline"
                         >
-                          <Languages size={11} />
-                          <span>{isHindi ? 'View in English' : 'हिंदी में देखें'}</span>
+                          {isHindi ? 'पूरा दिखाएँ ⏭' : 'Show Full Answer ⏭'}
                         </button>
-                      )}
+                      ) : !isCurrentlyTyping ? (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {!msg.flow && msg.hiText && (
+                            <button
+                              type="button"
+                              onClick={() => void toggleMessageLang(msg.id)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-semibold transition-colors"
+                            >
+                              <Languages size={11} />
+                              <span>{isHindi ? 'View in English' : 'हिंदी में देखें'}</span>
+                            </button>
+                          )}
+                          {!msg.flow && rawText && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyContent(msg.id, rawText)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                            >
+                              {copiedId === msg.id ? (
+                                <>
+                                  <Check size={11} className="text-emerald-600" />
+                                  <span>{isHindi ? 'कॉपी हुआ' : 'Copied'}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy size={11} />
+                                  <span>{isHindi ? 'कॉपी' : 'Copy'}</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                   )}
 
@@ -580,7 +644,17 @@ const AssistantDrawer: React.FC = () => {
                         )}
                       </div>
 
-                      {!isCurrentlyTyping && (
+                      {isCurrentlyTyping ? (
+                        <div className="px-3 py-2 bg-gray-50/80 dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center justify-end">
+                          <button
+                            type="button"
+                            onClick={() => finishTyping(msg.id)}
+                            className="px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 text-[11px] font-semibold hover:bg-purple-100 transition-colors"
+                          >
+                            {isHindi ? 'पूरा दिखाएँ ⏭' : 'Skip Typing ⏭'}
+                          </button>
+                        </div>
+                      ) : (
                         <div className="px-3 py-2 bg-gray-50/80 dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between gap-1.5 flex-wrap">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <button
@@ -626,11 +700,11 @@ const AssistantDrawer: React.FC = () => {
 
                           <button
                             type="button"
-                            onClick={() => handleCopyFlow(displayFlow)}
+                            onClick={() => handleCopyContent(msg.id, `${displayFlow.title}\n\n${displayFlow.body}`)}
                             className="px-2 py-1 rounded-lg text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-200/70 dark:hover:bg-slate-800 flex items-center gap-1 transition-colors"
                             title="Copy steps"
                           >
-                            {copiedId === displayFlow.id ? (
+                            {copiedId === msg.id ? (
                               <>
                                 <Check size={11} className="text-emerald-600" />
                                 <span>{isHindi ? 'कॉपी हुआ' : 'Copied'}</span>
@@ -703,7 +777,8 @@ const AssistantDrawer: React.FC = () => {
         </div>
       )}
 
-      {/* Input Bar */}
+      {/* Input Bar (Chat view only) */}
+      {viewMode === 'chat' && (
       <form
         onSubmit={handleSubmit}
         className="p-2.5 bg-white dark:bg-slate-900 border-t border-gray-200 dark:border-slate-800 flex items-center gap-2 shrink-0"
@@ -718,17 +793,18 @@ const AssistantDrawer: React.FC = () => {
               ? 'कुछ भी पूछें (जैसे split bill, KOT, printer)...'
               : 'Ask anything (e.g. split bill, KOT, printer)...'
           }
-          className="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+          className="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
         />
         <button
           type="submit"
-          disabled={!input.trim()}
-          className="p-2 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 hover:from-indigo-700 hover:via-purple-700 hover:to-fuchsia-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-all shrink-0"
+          disabled={!input.trim() || isThinking || Boolean(typingMessageId)}
+          className="p-2.5 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 hover:from-indigo-700 hover:via-purple-700 hover:to-fuchsia-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-all shrink-0"
           aria-label="Send question"
         >
           <Send size={14} />
         </button>
       </form>
+      )}
     </div>
   );
 };

@@ -121,6 +121,7 @@ const StaffPage: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffType | null>(null);
   const [formData, setFormData] = useState<StaffFormData>(emptyForm);
+  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
   const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().split('T')[0]);
@@ -149,12 +150,20 @@ const StaffPage: React.FC = () => {
   };
 
   const handleSave = async () => {
-    if (!formData.name.trim()) return;
+    if (!formData.name.trim()) {
+      setFormError(t('staff.nameRequired', 'Staff name is required.'));
+      return;
+    }
+    if (!editingStaff && (!formData.pin || formData.pin.trim().length < 4)) {
+      setFormError(t('staff.pinRequired', 'PIN must be at least 4 digits for new staff.'));
+      return;
+    }
+    setFormError('');
     setSaving(true);
     try {
       if (editingStaff) {
         const updateData: any = {
-          name: formData.name,
+          name: formData.name.trim(),
           phone: formData.phone || undefined,
           email: formData.email || undefined,
           roleId: formData.roleId,
@@ -167,7 +176,7 @@ const StaffPage: React.FC = () => {
         setEditingStaff(null);
       } else {
         const createData: CreateStaffDTO = {
-          name: formData.name,
+          name: formData.name.trim(),
           phone: formData.phone || undefined,
           email: formData.email || undefined,
           pin: formData.pin,
@@ -681,32 +690,34 @@ const StaffPage: React.FC = () => {
       {/* Add Staff Modal */}
       <Modal
         isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
+        onClose={() => { setFormError(''); setShowAddModal(false); }}
         title={t('staff.addStaff')}
         size="lg"
         footer={
           <>
-            <Button variant="secondary" size="sm" onClick={() => setShowAddModal(false)}>{t('common.cancel')}</Button>
-            <Button size="sm" onClick={handleSave} loading={saving}>{t('staff.addStaff')}</Button>
+            <Button variant="secondary" size="sm" onClick={() => { setFormError(''); setShowAddModal(false); }}>{t('common.cancel')}</Button>
+            <Button size="sm" onClick={handleSave} loading={saving} disabled={!formData.name.trim() || formData.pin.trim().length < 4}>{t('staff.addStaff')}</Button>
           </>
         }
       >
+        {formError && <p role="alert" className="mb-3 px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-600">{formError}</p>}
         {staffFormContent}
       </Modal>
 
       {/* Edit Staff Modal */}
       <Modal
         isOpen={!!editingStaff}
-        onClose={() => setEditingStaff(null)}
+        onClose={() => { setFormError(''); setEditingStaff(null); }}
         title={t('staff.editStaff')}
         size="lg"
         footer={
           <>
-            <Button variant="secondary" size="sm" onClick={() => setEditingStaff(null)}>{t('common.cancel')}</Button>
-            <Button size="sm" onClick={handleSave} loading={saving}>{t('staff.update')}</Button>
+            <Button variant="secondary" size="sm" onClick={() => { setFormError(''); setEditingStaff(null); }}>{t('common.cancel')}</Button>
+            <Button size="sm" onClick={handleSave} loading={saving} disabled={!formData.name.trim()}>{t('staff.update')}</Button>
           </>
         }
       >
+        {formError && <p role="alert" className="mb-3 px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-600">{formError}</p>}
         {staffFormContent}
       </Modal>
 
@@ -725,8 +736,10 @@ const StaffPage: React.FC = () => {
           </>
         }
       >
-        <p className="text-xs text-gray-600">
-          {t('staff.deleteMessage')}
+        <p className="text-xs text-gray-600 dark:text-slate-300">
+          {deleteConfirm !== null && staff.find((s) => s.id === deleteConfirm)?.name
+            ? `${t('staff.deleteMessage')} (${staff.find((s) => s.id === deleteConfirm)?.name})`
+            : t('staff.deleteMessage')}
         </p>
       </Modal>
     </div>

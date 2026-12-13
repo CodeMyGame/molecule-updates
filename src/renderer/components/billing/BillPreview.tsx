@@ -98,6 +98,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
   const [dynamicQrEnabled, setDynamicQrEnabled] = useState<boolean>(false);
   const [qrStyle, setQrStyle] = useState<QrStyle>('square');
   const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string | null>(null);
+  const [billTimestamp, setBillTimestamp] = useState<string>(() => new Date().toISOString());
 
   useEffect(() => {
     if (!isOpen) return;
@@ -118,6 +119,14 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
         .catch(() => setTableName(null));
     } else {
       setTableName(null);
+    }
+
+    if (orderId && window.electronAPI?.orders?.getById) {
+      ipc<{ createdAt?: string }>(window.electronAPI.orders.getById(orderId))
+        .then((ord) => setBillTimestamp(ord?.createdAt || new Date().toISOString()))
+        .catch(() => setBillTimestamp(new Date().toISOString()));
+    } else {
+      setBillTimestamp(new Date().toISOString());
     }
 
     ipc<string | null>(window.electronAPI.settings.get('bill_item_style'))
@@ -187,7 +196,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
       setPreviewQrDataUrl(null);
     }
   }, [dynamicQrEnabled, effectiveUpiId, effectivePayeeName, grandTotal, orderId, qrStyle]);
-  const now = new Date().toISOString();
+  const now = billTimestamp;
 
   const orderTypeLabels: Record<string, string> = {
     dine_in: t('billing.dineIn'),

@@ -126,9 +126,9 @@ interface BillingState {
 
 function getInitialKotSeparators(): boolean {
   try {
-    return localStorage.getItem('show_kot_separators') === 'true';
+    return localStorage.getItem('show_kot_separators') !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 

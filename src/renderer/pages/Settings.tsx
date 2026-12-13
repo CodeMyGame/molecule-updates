@@ -214,6 +214,7 @@ const Settings: React.FC = () => {
   }, [location.search]);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [sectionSearch, setSectionSearch] = useState('');
   const [restFormDirty, setRestFormDirty] = useState(false);
   const [downloadingOrders, setDownloadingOrders] = useState(false);
   const [orderCount, setOrderCount] = useState<number>(0);
@@ -264,7 +265,7 @@ const Settings: React.FC = () => {
       setOfferForm({
         name: offer.name,
         type: offer.type,
-        value: String(offer.value),
+        value: offer.type === 'flat' ? String(offer.value / 100) : String(offer.value),
         minOrderAmount: String(offer.minOrderAmount / 100),
         maxDiscount: offer.maxDiscount ? String(offer.maxDiscount / 100) : '',
         isActive: offer.isActive,
@@ -278,10 +279,11 @@ const Settings: React.FC = () => {
 
   const handleSaveOffer = async () => {
     if (!offerForm.name.trim() || !offerForm.value || !offerForm.minOrderAmount) return;
+    const rawVal = parseFloat(offerForm.value);
     const data = {
       name: offerForm.name.trim(),
       type: offerForm.type as 'percentage' | 'flat',
-      value: parseFloat(offerForm.value),
+      value: offerForm.type === 'flat' ? Math.round(rawVal * 100) : rawVal,
       minOrderAmount: Math.round(parseFloat(offerForm.minOrderAmount) * 100),
       maxDiscount: offerForm.maxDiscount ? Math.round(parseFloat(offerForm.maxDiscount) * 100) : null,
       isActive: offerForm.isActive,
@@ -4172,17 +4174,34 @@ const Settings: React.FC = () => {
       <div className="flex-1 flex overflow-hidden">
         {/* Sidebar */}
         <div className="w-64 flex-shrink-0 bg-white border-r border-gray-200/80 overflow-y-auto">
-          <div className="px-5 pt-5 pb-3">
+          <div className="px-5 pt-5 pb-3 space-y-2.5">
             <h2 className="text-lg font-semibold tracking-tight text-gray-900">{t('nav.settings')}</h2>
+            <input
+              type="search"
+              value={sectionSearch}
+              onChange={(e) => setSectionSearch(e.target.value)}
+              placeholder={t('settingsPage.searchPlaceholder', 'Find setting...')}
+              aria-label={t('settingsPage.searchPlaceholder', 'Find setting')}
+              className="w-full px-3 py-1.5 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-400 outline-none"
+            />
           </div>
           <nav className="px-3 pb-6 space-y-5">
-            {SECTION_GROUPS.map((group) => (
+            {SECTION_GROUPS.map((group) => {
+              const q = sectionSearch.trim().toLowerCase();
+              const visibleKeys = group.keys.filter((key) => {
+                const section = sectionNavItems.find((s) => s.key === key);
+                if (!section) return false;
+                if (!q) return true;
+                return String(section.label).toLowerCase().includes(q) || key.toLowerCase().includes(q);
+              });
+              if (visibleKeys.length === 0) return null;
+              return (
               <div key={group.fallback}>
                 <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                   {t(group.labelKey, group.fallback)}
                 </p>
                 <div className="space-y-0.5">
-                  {group.keys.map((key) => {
+                  {visibleKeys.map((key) => {
                     const section = sectionNavItems.find((s) => s.key === key);
                     if (!section) return null;
                     const isActive = activeSection === key;
@@ -4205,13 +4224,20 @@ const Settings: React.FC = () => {
                   })}
                 </div>
               </div>
-            ))}
+            );
+            })}
           </nav>
         </div>
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-8">
           <div className={activeSection === 'printer' || activeSection === 'cloud' ? 'w-full max-w-6xl' : 'max-w-2xl'}>
+            {saveSuccess && (
+              <div role="status" className="mb-4 px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2 text-emerald-700 text-xs font-medium">
+                <Check size={14} />
+                {t('common.saved', 'Changes saved')}
+              </div>
+            )}
             {error && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-2 text-red-600 text-sm">
                 <AlertCircle size={16} />

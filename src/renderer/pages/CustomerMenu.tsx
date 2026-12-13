@@ -913,25 +913,29 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
               <div key={item.id} className="group py-0.5">
                 {/* Main Row: [Veg Icon] [Item Name] [Dotted Leader] [Price] */}
                 <div className="flex items-baseline justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0 shrink-0">
-                    {/* Square Veg/Non-Veg Icon with center dot */}
+                  <div className="flex items-start gap-2 min-w-0">
+                    {/* Square Veg dot / Non-Veg triangle */}
                     <span
-                      className={`w-3.5 h-3.5 border rounded-[2px] flex items-center justify-center shrink-0 ${
+                      className={`mt-1 w-3.5 h-3.5 border rounded-[2px] flex items-center justify-center shrink-0 ${
                         isVeg ? themeStyle.vegBorder : themeStyle.nonVegBorder
                       }`}
                       title={isVeg ? 'Vegetarian' : 'Non-Vegetarian'}
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${isVeg ? themeStyle.vegDot : themeStyle.nonVegDot}`} />
+                      {isVeg ? (
+                        <span className={`w-1.5 h-1.5 rounded-full ${themeStyle.vegDot}`} />
+                      ) : (
+                        <span className="w-0 h-0 border-l-[3.5px] border-l-transparent border-r-[3.5px] border-r-transparent border-b-[6px] border-b-red-500" />
+                      )}
                     </span>
 
                     {/* Dish Name */}
-                    <span className={`font-semibold text-xs sm:text-sm ${themeStyle.itemNameColor} tracking-normal whitespace-nowrap`}>
+                    <span className={`font-semibold text-xs sm:text-sm ${themeStyle.itemNameColor} tracking-normal break-words md:whitespace-nowrap`}>
                       {item.name}
                     </span>
                   </div>
 
                   {/* Dotted Leader Line */}
-                  <div className={`flex-1 border-b border-dotted ${themeStyle.leaderDotBorder} mx-2 self-baseline min-w-[20px] translate-y-[-3px]`} />
+                  <div className={`flex-1 border-b border-dotted ${themeStyle.leaderDotBorder} mx-2 self-baseline min-w-[16px] translate-y-[-3px]`} />
 
                   {/* Price */}
                   <span className={`font-bold text-xs sm:text-sm ${themeStyle.itemPriceColor} shrink-0 text-right font-mono whitespace-nowrap`}>
@@ -941,11 +945,11 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
 
                 {/* Sub Row: Variations or Description */}
                 {variationText ? (
-                  <div className={`pl-5 text-[10px] sm:text-xs ${themeStyle.descColor} italic font-normal tracking-wide whitespace-nowrap`}>
+                  <div className={`pl-5 text-[10px] sm:text-xs ${themeStyle.descColor} italic font-normal tracking-wide break-words md:whitespace-nowrap`}>
                     {variationText}
                   </div>
                 ) : item.description ? (
-                  <div className={`pl-5 text-[10px] sm:text-xs ${themeStyle.descColor} italic font-normal whitespace-nowrap overflow-hidden text-ellipsis`}>
+                  <div className={`pl-5 text-[10px] sm:text-xs ${themeStyle.descColor} italic font-normal break-words md:line-clamp-1`}>
                     {item.description}
                   </div>
                 ) : null}
@@ -958,9 +962,9 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
   };
 
   return (
-    <div className={`customer-menu ${previewMode ? 'min-h-full pb-6' : 'min-h-screen pb-16'} ${themeStyle.pageBg} selection:bg-amber-500 selection:text-slate-950 w-max min-w-[780px] transition-colors duration-300`} data-customer-menu="true">
+    <div className={`customer-menu ${previewMode ? 'min-h-full pb-6' : 'min-h-screen pb-16'} ${themeStyle.pageBg} selection:bg-amber-500 selection:text-slate-950 w-full min-w-0 transition-colors duration-300`} data-customer-menu="true">
       {/* ── Optional Minimal Sticky Control Bar ── */}
-      <div className={`sticky top-0 z-40 ${themeStyle.stickyBg} backdrop-blur-md border-b ${themeStyle.stickyBorder} px-3 py-2 w-full min-w-[780px] transition-colors`}>
+      <div className={`sticky top-0 z-40 ${themeStyle.stickyBg} backdrop-blur-md border-b ${themeStyle.stickyBorder} px-3 py-2 w-full min-w-0 transition-colors`}>
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
           {/* Left: Search input */}
           <div className="relative flex-1 min-w-[180px] max-w-xs">
@@ -1024,7 +1028,7 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
 
           {/* Right: Actions */}
           <div className="flex items-center gap-1.5">
-            {/* Theme Switcher Pill & Dropdown */}
+            {previewMode && (
             <div className="relative">
               <button
                 type="button"
@@ -1087,6 +1091,7 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
                 </>
               )}
             </div>
+            )}
 
             {currentTable?.name && (
               <span className="flex items-center gap-1 px-2 py-1 bg-amber-500/15 border border-amber-500/30 text-amber-300 rounded-md text-[11px] font-bold">
@@ -1123,11 +1128,40 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
             </button>
           </div>
         </div>
+        {data?.categories && data.categories.length > 0 && (
+          <div className="max-w-5xl mx-auto mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('all')}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border transition ${
+                selectedCategory === 'all'
+                  ? themeStyle.pillActiveBg
+                  : `${themeStyle.inputBg} ${themeStyle.inputBorder} text-slate-300`
+              }`}
+            >
+              All Categories
+            </button>
+            {data.categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(cat.id)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border transition ${
+                  selectedCategory === cat.id
+                    ? themeStyle.pillActiveBg
+                    : `${themeStyle.inputBg} ${themeStyle.inputBorder} text-slate-300`
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* ── MAIN MENU BOARD CONTAINER (Exact Poster Layout from Image - Always 2 Columns with Horizontal & Vertical Scrolling) ── */}
+      {/* ── MAIN MENU BOARD CONTAINER (Responsive single-column on mobile, 2 columns on md+/tablet) ── */}
       <main className="w-full py-3 px-2 sm:px-4">
-        <div className="w-max min-w-[780px] max-w-5xl mx-auto">
+        <div className="w-full min-w-0 max-w-5xl mx-auto">
           {/* Outer Frame with Theme Border & Background Gradient */}
           <div className={`relative rounded-2xl border-[3px] ${themeStyle.outerBoardBorder} ${themeStyle.outerBoardBg} p-3 sm:p-5 md:p-7 shadow-2xl transition-all duration-300`}>
             
@@ -1190,14 +1224,14 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-x-8 lg:gap-x-12 gap-y-6 pt-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 lg:gap-x-12 gap-y-6 pt-2">
                   {/* Column 1 (Left) */}
-                  <div className="space-y-5 min-w-[340px]">
+                  <div className="space-y-5 min-w-0">
                     {leftColumns.map(({ category, items }) => renderCategoryBlock(category, items))}
                   </div>
 
                   {/* Column 2 (Right) */}
-                  <div className="space-y-5 min-w-[340px]">
+                  <div className="space-y-5 min-w-0">
                     {rightColumns.map(({ category, items }) => renderCategoryBlock(category, items))}
                   </div>
                 </div>

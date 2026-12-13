@@ -261,7 +261,7 @@ const Inventory: React.FC = () => {
                   setActiveTab('stock');
                   setStockFilter('low');
                 }}
-                className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer animate-pulse"
+                className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer"
                 title="Click to view low stock items"
               >
                 <AlertTriangle size={12} className="text-amber-600 dark:text-amber-400" />
@@ -2370,7 +2370,7 @@ const InventoryItemModal: React.FC<InventoryItemModalProps> = ({ item, onClose, 
           <Button variant="secondary" size="sm" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button size="sm" onClick={handleSubmit} loading={saving}>
+          <Button size="sm" onClick={handleSubmit} loading={saving} disabled={!name.trim() || !minStock || !costPerUnit}>
             {item ? t('common.update') : t('inventory.addItem')}
           </Button>
         </>
@@ -2787,7 +2787,14 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
 
         {/* Line items */}
         <div>
-          <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">{t('inventory.items')} *</label>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300">{t('inventory.items')} *</label>
+            <div className="hidden sm:flex items-center gap-2 text-[10px] uppercase tracking-wider text-gray-400 font-semibold pr-7">
+              <span className="w-20 text-center">Qty</span>
+              <span className="w-24 text-center">Unit Cost</span>
+              <span className="w-20 text-right">Subtotal</span>
+            </div>
+          </div>
           <div className="space-y-1.5">
             {lineItems.map((li, idx) => (
               <div key={idx} className="flex items-center gap-2">

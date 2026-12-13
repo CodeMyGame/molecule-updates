@@ -150,21 +150,21 @@ const TableLayout: React.FC<TableLayoutProps> = ({
         )}
 
         {/* Legend */}
-        <div className="ml-auto flex items-center gap-3 text-[10px] text-gray-500 dark:text-gray-400 flex-wrap">
+        <div className="ml-auto flex items-center gap-3 text-[11px] text-gray-600 dark:text-gray-300 flex-wrap">
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-xs bg-emerald-500" /> {t('tables.statusFree')}
+            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> {t('tables.statusFree')}
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-xs bg-rose-500" /> {t('tables.statusOccupied')}
+            <span className="w-2.5 h-2.5 rounded-xs bg-rose-500" /> {t('tables.statusOccupied')}
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-xs bg-amber-500" /> {t('reports.statusHold', 'Hold')}
+            <span className="w-2.5 h-2.5 rounded-xs bg-amber-500" /> {t('reports.statusHold', 'Hold')}
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-xs bg-amber-400" /> {t('tables.statusReserved')}
+            <span className="w-2.5 h-2.5 rounded-xs bg-violet-500" /> {t('tables.statusReserved')}
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-xs bg-slate-400" /> {t('tables.statusDirty')}
+            <span className="w-2.5 h-2.5 rounded-xs bg-slate-400" /> {t('tables.statusDirty')}
           </span>
         </div>
       </div>

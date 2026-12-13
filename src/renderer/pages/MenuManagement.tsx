@@ -182,8 +182,16 @@ const MenuManagement: React.FC = () => {
   const [editingCategory, setEditingCategory] = useState<MenuCategory | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Bulk selection
+  // Bulk selection (auto-clear whenever view/filters/tab change so hidden rows stay unselected)
   const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(new Set());
+  const [pendingDeleteConfirm, setPendingDeleteConfirm] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  useEffect(() => {
+    setSelectedItemIds(new Set());
+  }, [activeTab, stockFilter, dietFilter, stationFilter, searchQuery, viewMode]);
 
   // Variations state
   const [variationsItem, setVariationsItem] = useState<MenuItem | null>(null);
@@ -1435,10 +1443,24 @@ const MenuManagement: React.FC = () => {
                     {t('menu.noItemsFound', 'No items found')}
                   </p>
                   <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">
-                    {searchQuery || stockFilter !== 'all' || dietFilter !== 'all'
+                    {searchQuery || stockFilter !== 'all' || dietFilter !== 'all' || stationFilter !== 'all'
                       ? 'Try clearing filters to see all menu items.'
                       : 'Click "+ Add Menu Item" to get started.'}
                   </p>
+                  {(searchQuery || stockFilter !== 'all' || dietFilter !== 'all' || stationFilter !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setStockFilter('all');
+                        setDietFilter('all');
+                        setStationFilter('all');
+                      }}
+                      className="mt-3 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+                    >
+                      {t('common.resetFilters', 'Reset Filters')}
+                    </button>
+                  )}
                 </div>
               ) : viewMode === 'list' ? (
                 /* Enterprise Table List View */
@@ -1877,9 +1899,15 @@ const MenuManagement: React.FC = () => {
                         <Edit2 size={13} />
                       </button>
                       <button
-                        onClick={async () => {
-                          await deleteCombo(combo.id);
-                          await loadCombos();
+                        onClick={() => {
+                          setPendingDeleteConfirm({
+                            title: t('menu.deleteComboTitle', 'Delete Combo?'),
+                            message: t('menu.deleteComboMsg', { name: combo.name, defaultValue: 'Delete combo "{{name}}"? This cannot be undone.' }),
+                            onConfirm: async () => {
+                              await deleteCombo(combo.id);
+                              await loadCombos();
+                            },
+                          });
                         }}
                         className="p-1.5 text-gray-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 rounded-lg transition-colors"
                         title={t('common.delete')}
@@ -1958,9 +1986,15 @@ const MenuManagement: React.FC = () => {
                         <span>Add Option</span>
                       </button>
                       <button
-                        onClick={async () => {
-                          await deleteAddonGroup(group.id);
-                          await loadAddonGroups();
+                        onClick={() => {
+                          setPendingDeleteConfirm({
+                            title: t('menu.deleteAddonGroupTitle', 'Delete Addon Group?'),
+                            message: t('menu.deleteAddonGroupMsg', { name: group.name, defaultValue: 'Delete addon group "{{name}}" and its options?' }),
+                            onConfirm: async () => {
+                              await deleteAddonGroup(group.id);
+                              await loadAddonGroups();
+                            },
+                          });
                         }}
                         className="p-1.5 text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
                         title={t('common.delete')}
@@ -2001,9 +2035,15 @@ const MenuManagement: React.FC = () => {
                               <Edit2 size={12} />
                             </button>
                             <button
-                              onClick={async () => {
-                                await deleteAddon(addon.id);
-                                await loadAddonGroups();
+                              onClick={() => {
+                                setPendingDeleteConfirm({
+                                  title: t('menu.deleteAddonTitle', 'Delete Addon?'),
+                                  message: t('menu.deleteAddonMsg', { name: addon.name, defaultValue: 'Delete addon "{{name}}"?' }),
+                                  onConfirm: async () => {
+                                    await deleteAddon(addon.id);
+                                    await loadAddonGroups();
+                                  },
+                                });
                               }}
                               className="p-1 text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition-colors"
                               title={t('common.delete')}
@@ -2143,7 +2183,7 @@ const MenuManagement: React.FC = () => {
               size="sm"
               loading={saving}
               onClick={handleSaveItem}
-              disabled={!itemForm.name.trim() || !itemForm.basePrice || !itemStockValidation.valid}
+              disabled={!itemForm.name.trim() || !itemForm.basePrice || !itemForm.categoryId || !itemStockValidation.valid}
             >
               {editingItem ? t('common.save') : t('menu.addItem')}
             </Button>
@@ -2180,7 +2220,7 @@ const MenuManagement: React.FC = () => {
 
           {/* Category */}
           <div>
-            <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">{t('menu.categoryName')}</label>
+            <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">{t('menu.categoryName')} *</label>
             <select
               value={itemForm.categoryId ?? ''}
               onChange={(e) =>
@@ -2579,7 +2619,7 @@ const MenuManagement: React.FC = () => {
           {/* Add variation form */}
           <div className="flex items-end gap-2 pt-3 border-t border-gray-200 dark:border-slate-800">
             <div className="flex-1">
-              <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">{t('menu.itemName')}</label>
+              <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">{t('menu.variationName', 'Variation / Size Name')}</label>
               <input
                 type="text"
                 value={newVariationName}
@@ -2588,8 +2628,8 @@ const MenuManagement: React.FC = () => {
                 className="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg text-xs text-gray-900 dark:text-white outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
-            <div className="w-28">
-              <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">{t('menu.price')}</label>
+            <div className="w-32">
+              <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">{t('menu.fullPriceLabel', 'Full Price')}</label>
               <input
                 type="number"
                 step="0.01"
@@ -2604,7 +2644,7 @@ const MenuManagement: React.FC = () => {
               variant="primary"
               onClick={handleAddVariation}
               loading={saving}
-              disabled={!newVariationName.trim()}
+              disabled={!newVariationName.trim() || !newVariationPrice.trim()}
             >
               {t('menu.addItem', 'Add')}
             </Button>
@@ -2723,7 +2763,7 @@ const MenuManagement: React.FC = () => {
                   setSaving(false);
                 }
               }}
-              disabled={!comboName.trim()}
+              disabled={!comboName.trim() || !(parseFloat(comboPrice) > 0) || comboItems.length === 0}
             >
               {editingComboId ? t('common.save', 'Save') : t('menu.addCombo')}
             </Button>
@@ -2865,6 +2905,34 @@ const MenuManagement: React.FC = () => {
             )}
           </div>
         </div>
+      </Modal>
+
+      {/* Generic Delete Confirmation Modal for Combos, Addon Groups, Addons */}
+      <Modal
+        isOpen={pendingDeleteConfirm !== null}
+        onClose={() => setPendingDeleteConfirm(null)}
+        title={pendingDeleteConfirm?.title ?? ''}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setPendingDeleteConfirm(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={async () => {
+                const fn = pendingDeleteConfirm?.onConfirm;
+                setPendingDeleteConfirm(null);
+                if (fn) await fn();
+              }}
+            >
+              {t('common.delete')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-gray-600 dark:text-slate-300">{pendingDeleteConfirm?.message}</p>
       </Modal>
     </div>
   );

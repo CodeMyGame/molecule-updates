@@ -220,17 +220,19 @@ function SummaryCard({
 }
 
 function exportToCSV(headers: string[], rows: string[][], filename: string) {
+  const esc = (cell: unknown) => `"${String(cell ?? '').replace(/"/g, '""')}"`;
   const csvContent = [
-    headers.join(','),
-    ...rows.map((row) => row.map((cell) => `"${cell}"`).join(',')),
+    headers.map(esc).join(','),
+    ...rows.map((row) => row.map(esc).join(',')),
   ].join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv' });
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = `${filename}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+  toast.success(`Exported ${filename}.csv`);
 }
 
 const Reports: React.FC = () => {
@@ -431,6 +433,7 @@ const Reports: React.FC = () => {
         break;
       case 'payment_summary':
         reports.fetchPaymentSummary();
+        reports.fetchDailySales();
         break;
       case 'cash_flow':
         reports.fetchCashFlow();
@@ -1333,6 +1336,8 @@ const Reports: React.FC = () => {
                     <td className="px-3 py-3 text-right"><div className="shimmer h-4 w-16 ml-auto rounded" /></td>
                     <td className="px-3 py-3 text-right"><div className="shimmer h-4 w-16 ml-auto rounded" /></td>
                     <td className="px-3 py-3 text-center"><div className="shimmer h-4 w-16 mx-auto rounded-full" /></td>
+                    <td className="px-3 py-3 text-right"><div className="shimmer h-4 w-16 ml-auto rounded" /></td>
+                    <td className="px-3 py-3 text-right"><div className="shimmer h-4 w-14 ml-auto rounded" /></td>
                     <td className="px-3 py-3 text-center"><div className="shimmer h-4 w-12 mx-auto rounded" /></td>
                   </tr>
                 ))
@@ -1454,7 +1459,7 @@ const Reports: React.FC = () => {
                 {/* Expanded items row */}
                 {expandedOrderId === order.id && (
                   <tr className="border-b border-gray-100 bg-blue-50/50">
-                    <td colSpan={13} className="px-6 py-3">
+                    <td colSpan={14} className="px-6 py-3">
                       {order.cancellation_reason && (
                         <div className="mb-2.5 px-3 py-1.5 rounded-lg bg-red-100/70 border border-red-200 text-xs text-red-800 font-medium flex items-center gap-2">
                           <Trash2 size={13} className="text-red-600 shrink-0" />
@@ -2263,6 +2268,7 @@ const Reports: React.FC = () => {
       <div className="flex-shrink-0 bg-white border-b border-gray-200 px-4 py-2">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap">
+            <h1 className="text-sm font-bold text-gray-900 mr-2">{t('nav.reports', 'Reports')}</h1>
             <Calendar size={13} className="text-gray-400" />
             {DATE_PRESETS.map((p) => (
               <button
@@ -2277,22 +2283,42 @@ const Reports: React.FC = () => {
                 {getDatePresetLabel(p.key)}
               </button>
             ))}
-            {reports.datePreset === 'custom' && (
+            {reports.datePreset === 'custom' ? (
               <div className="flex items-center gap-1.5 ml-1">
                 <input
                   type="date"
                   value={reports.dateRange.startDate}
-                  onChange={(e) => reports.setDateRange({ ...reports.dateRange, startDate: e.target.value })}
+                  max={reports.dateRange.endDate}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    reports.setDateRange({
+                      startDate: nextStart,
+                      endDate: nextStart > reports.dateRange.endDate ? nextStart : reports.dateRange.endDate,
+                    });
+                  }}
                   className="px-2 py-1 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
                 />
                 <span className="text-gray-400 text-xs">{t('reports.to')}</span>
                 <input
                   type="date"
                   value={reports.dateRange.endDate}
-                  onChange={(e) => reports.setDateRange({ ...reports.dateRange, endDate: e.target.value })}
+                  min={reports.dateRange.startDate}
+                  onChange={(e) => {
+                    const nextEnd = e.target.value;
+                    reports.setDateRange({
+                      startDate: nextEnd < reports.dateRange.startDate ? nextEnd : reports.dateRange.startDate,
+                      endDate: nextEnd,
+                    });
+                  }}
                   className="px-2 py-1 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
                 />
               </div>
+            ) : (
+              <span className="ml-1 px-2.5 py-1 rounded-md bg-gray-100 text-gray-600 text-[11px] font-mono">
+                {reports.dateRange.startDate === reports.dateRange.endDate
+                  ? reports.dateRange.startDate
+                  : `${reports.dateRange.startDate} → ${reports.dateRange.endDate}`}
+              </span>
             )}
           </div>
 
@@ -2302,24 +2328,42 @@ const Reports: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex-shrink-0 bg-white border-b border-gray-200 px-4 overflow-x-auto no-scrollbar">
-        <div className="flex gap-1">
-          {TABS.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-1 px-3 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
-                activeTab === tab.key
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {React.isValidElement(tab.icon) ? React.cloneElement(tab.icon as React.ReactElement, { size: 13 }) : tab.icon}
-              <span>{getTabLabel(tab.key)}</span>
-            </button>
-          ))}
+      {/* Tabs with left/right scroll buttons for 1280px screens */}
+      <div className="relative flex-shrink-0 bg-white border-b border-gray-200 px-2 flex items-center gap-1">
+        <button
+          type="button"
+          aria-label="Scroll report tabs left"
+          onClick={() => document.getElementById('reports-tab-strip')?.scrollBy({ left: -220, behavior: 'smooth' })}
+          className="p-1.5 text-gray-400 hover:text-gray-700 rounded-md hover:bg-gray-100 shrink-0"
+        >
+          <ChevronLeft size={14} />
+        </button>
+        <div id="reports-tab-strip" className="flex-1 overflow-x-auto no-scrollbar">
+          <div className="flex gap-1">
+            {TABS.map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex items-center gap-1 px-3 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
+                  activeTab === tab.key
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                {React.isValidElement(tab.icon) ? React.cloneElement(tab.icon as React.ReactElement, { size: 13 }) : tab.icon}
+                <span>{getTabLabel(tab.key)}</span>
+              </button>
+            ))}
+          </div>
         </div>
+        <button
+          type="button"
+          aria-label="Scroll report tabs right"
+          onClick={() => document.getElementById('reports-tab-strip')?.scrollBy({ left: 220, behavior: 'smooth' })}
+          className="p-1.5 text-gray-400 hover:text-gray-700 rounded-md hover:bg-gray-100 shrink-0"
+        >
+          <ChevronRight size={14} />
+        </button>
       </div>
 
       {/* Content */}

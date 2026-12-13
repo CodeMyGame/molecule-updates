@@ -118,6 +118,8 @@ const Tooltip: React.FC<TooltipProps> = ({
       className={className}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
+      onFocus={handleMouseEnter}
+      onBlur={handleMouseLeave}
     >
       {children}
       {isVisible &&

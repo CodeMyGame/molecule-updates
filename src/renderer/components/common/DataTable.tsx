@@ -17,6 +17,7 @@ interface DataTableProps<T> {
   data: T[];
   onRowClick?: (item: T, index: number) => void;
   emptyMessage?: string;
+  emptyAction?: React.ReactNode;
   keyExtractor?: (item: T, index: number) => string | number;
   className?: string;
   enableInfiniteScroll?: boolean;
@@ -37,6 +38,7 @@ function DataTable<T extends Record<string, any>>({
   data,
   onRowClick,
   emptyMessage,
+  emptyAction,
   keyExtractor,
   className = '',
   enableInfiniteScroll = true,
@@ -130,18 +132,36 @@ function DataTable<T extends Record<string, any>>({
           <tr className="bg-gray-50 dark:bg-slate-800/80 border-b border-gray-200 dark:border-slate-800">
             {columns.map((col) => {
               const accessor = String(col.accessor);
+              const isSortable = col.sortable !== false;
+              const ariaSort = isSortable
+                ? sortColumn === accessor
+                  ? sortDirection === 'asc'
+                    ? 'ascending'
+                    : sortDirection === 'desc'
+                      ? 'descending'
+                      : 'none'
+                  : 'none'
+                : undefined;
               return (
                 <th
                   key={accessor}
+                  aria-sort={ariaSort}
+                  tabIndex={isSortable ? 0 : undefined}
                   className={`px-4 py-3 font-semibold text-gray-600 dark:text-slate-300 ${alignClass(
                     col.align
-                  )} ${col.sortable !== false ? 'cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-slate-700/60' : ''}`}
+                  )} ${isSortable ? 'cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-slate-700/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500' : ''}`}
                   style={col.width ? { width: col.width } : undefined}
-                  onClick={() => col.sortable !== false && handleSort(accessor)}
+                  onClick={() => isSortable && handleSort(accessor)}
+                  onKeyDown={(e) => {
+                    if (isSortable && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      handleSort(accessor);
+                    }
+                  }}
                 >
                   <div className={`flex items-center gap-1.5 ${col.align === 'right' ? 'justify-end' : col.align === 'center' ? 'justify-center' : ''}`}>
                     {col.header}
-                    {col.sortable !== false && getSortIcon(accessor)}
+                    {isSortable && getSortIcon(accessor)}
                   </div>
                 </th>
               );
@@ -176,6 +196,7 @@ function DataTable<T extends Record<string, any>>({
                 <div className="flex flex-col items-center gap-2 text-gray-400 dark:text-slate-500">
                   <Inbox size={32} />
                   <span className="text-sm">{resolvedEmptyMessage}</span>
+                  {emptyAction}
                 </div>
               </td>
             </tr>
@@ -200,10 +221,17 @@ function DataTable<T extends Record<string, any>>({
               return (
                 <tr
                   key={rowKey}
+                  tabIndex={onRowClick ? 0 : undefined}
                   onClick={() => onRowClick?.(item, index)}
+                  onKeyDown={(e) => {
+                    if (onRowClick && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      onRowClick(item, index);
+                    }
+                  }}
                   className={`border-b border-gray-100 dark:border-slate-800/60 last:border-b-0 transition-colors ${
                     index % 2 === 1 ? 'bg-gray-50/50 dark:bg-slate-800/30' : 'bg-white dark:bg-slate-900'
-                  } ${onRowClick ? 'cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/20' : 'hover:bg-gray-50/70 dark:hover:bg-slate-800/40'}`}
+                  } ${onRowClick ? 'cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500' : 'hover:bg-gray-50/70 dark:hover:bg-slate-800/40'}`}
                 >
                   {columns.map((col) => {
                     const accessor = String(col.accessor);

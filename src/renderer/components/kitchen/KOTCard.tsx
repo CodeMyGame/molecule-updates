@@ -11,6 +11,7 @@ import {
   Check,
   AlertTriangle,
   Loader2,
+  RotateCcw,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
@@ -59,7 +60,7 @@ function getUrgencyColor(seconds: number): {
   }
   return {
     border: 'border-rose-500 dark:border-rose-500 ring-2 ring-rose-400/40 dark:ring-rose-500/30',
-    timerBadge: 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border-rose-300 dark:border-rose-800 font-bold animate-pulse',
+    timerBadge: 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border-rose-300 dark:border-rose-800 font-bold',
     headerBg: 'bg-rose-500/10 dark:bg-rose-950/30',
     isOverdue: true,
   };
@@ -198,35 +199,36 @@ const KOTCard: React.FC<KOTCardProps> = ({ kot, onUpdateStatus, isFresh = false,
               </span>
             )}
             <div className={`flex items-center gap-1 font-mono font-bold text-xs px-2 py-0.5 rounded-full border ${urgency.timerBadge}`}>
-              {urgency.isOverdue ? <AlertTriangle size={12} className="animate-bounce" /> : <Clock size={12} />}
+              {urgency.isOverdue ? <AlertTriangle size={12} /> : <Clock size={12} />}
               <span>{formatLiveElapsed(elapsedSec)}</span>
             </div>
             <button
               onClick={handleReprint}
               disabled={reprinting}
-              className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors rounded-md hover:bg-black/5 dark:hover:bg-white/5"
+              aria-label={t('kitchen.reprintKot', 'Reprint Ticket')}
+              className="p-2 -mr-1 text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100 transition-colors rounded-lg hover:bg-black/5 dark:hover:bg-white/5"
               title={t('kitchen.reprintKot', 'Reprint Ticket')}
             >
-              {reprinting ? <Loader2 size={13} className="animate-spin text-blue-600" /> : <Printer size={13} />}
+              {reprinting ? <Loader2 size={14} className="animate-spin text-blue-600" /> : <Printer size={14} />}
             </button>
           </div>
         </div>
 
         {/* Order Meta Bar */}
-        <div className="flex items-center justify-between gap-2 px-3.5 py-1.5 bg-gray-50/50 dark:bg-slate-800/40 border-b border-gray-100 dark:border-slate-800 text-xs">
+        <div className="flex items-center justify-between gap-2 px-3.5 py-1.5 bg-gray-50/70 dark:bg-slate-800/50 border-b border-gray-100 dark:border-slate-800 text-xs">
           <div className="flex items-center gap-2 truncate">
-            <span className="flex items-center gap-1 text-gray-600 dark:text-slate-400 font-medium">
+            <span className="flex items-center gap-1 text-gray-600 dark:text-slate-300 font-medium">
               {getOrderTypeIcon(kot.orderType)}
-              <span className="font-mono text-gray-800 dark:text-slate-200 font-semibold">#{kot.orderNumber}</span>
+              <span className="font-mono text-gray-900 dark:text-slate-100 font-semibold">#{kot.orderNumber}</span>
             </span>
             {kot.tableName && (
-              <span className="font-bold text-gray-900 dark:text-white px-1.5 py-0.2 bg-gray-200/70 dark:bg-slate-700 rounded text-[11px]">
+              <span className="font-extrabold text-gray-900 dark:text-white px-2 py-0.5 bg-gray-200/80 dark:bg-slate-700 rounded text-xs">
                 {kot.tableName}
               </span>
             )}
           </div>
           {stationLabel && (
-            <span className="text-[10px] font-semibold text-gray-400 dark:text-slate-500 uppercase tracking-wider shrink-0">
+            <span className="text-[11px] font-bold text-gray-600 dark:text-slate-300 uppercase tracking-wider shrink-0">
               {stationLabel}
             </span>
           )}
@@ -265,7 +267,7 @@ const KOTCard: React.FC<KOTCardProps> = ({ kot, onUpdateStatus, isFresh = false,
 
                 <div className="flex-1 min-w-0 pt-0.5">
                   <span
-                    className={`text-xs font-semibold block truncate leading-tight transition-all ${
+                    className={`text-sm font-semibold block break-words leading-snug transition-all ${
                       isChecked
                         ? 'line-through text-gray-400 dark:text-slate-500'
                         : 'text-gray-900 dark:text-gray-100'
@@ -274,12 +276,12 @@ const KOTCard: React.FC<KOTCardProps> = ({ kot, onUpdateStatus, isFresh = false,
                     {item.name}
                   </span>
                   {item.addons && item.addons.length > 0 && (
-                    <span className="text-teal-700 dark:text-teal-400 text-[11px] block mt-0.5 font-medium">
+                    <span className="text-teal-700 dark:text-teal-400 text-xs block mt-0.5 font-medium">
                       + {item.addons.join(', ')}
                     </span>
                   )}
                   {item.notes && (
-                    <span className="text-amber-800 dark:text-amber-300 text-[11px] block mt-0.5 font-semibold bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800/60">
+                    <span className="text-amber-800 dark:text-amber-300 text-xs block mt-0.5 font-semibold bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800/60">
                       * {item.notes}
                     </span>
                   )}
@@ -311,28 +313,50 @@ const KOTCard: React.FC<KOTCardProps> = ({ kot, onUpdateStatus, isFresh = false,
           </button>
         )}
         {kot.status === KOTStatus.PREPARING && (
-          <button
-            type="button"
-            onClick={handleReady}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl
-              bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800
-              text-white font-bold text-sm transition-all tap-target shadow-xs"
-          >
-            <CheckCircle2 size={18} />
-            <span>{t('kitchen.kotReadyButton', 'Mark Ready')}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onUpdateStatus(kot.id, KOTStatus.PENDING)}
+              title={t('kitchen.stepBackNew', 'Move back to New')}
+              aria-label={t('kitchen.stepBackNew', 'Move back to New')}
+              className="px-3 py-3 rounded-xl bg-gray-200/80 dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-300 dark:hover:bg-slate-700 transition-colors tap-target"
+            >
+              <RotateCcw size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleReady}
+              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl
+                bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800
+                text-white font-bold text-sm transition-all tap-target shadow-xs"
+            >
+              <CheckCircle2 size={18} />
+              <span>{t('kitchen.kotReadyButton', 'Mark Ready')}</span>
+            </button>
+          </div>
         )}
         {kot.status === KOTStatus.READY && (
-          <button
-            type="button"
-            onClick={handleServed}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl
-              bg-blue-600 hover:bg-blue-700 active:bg-blue-800
-              text-white font-bold text-sm transition-all tap-target shadow-xs"
-          >
-            <CheckCircle2 size={18} />
-            <span>{t('kitchen.kotServedButton', 'Mark Served')}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onUpdateStatus(kot.id, KOTStatus.PREPARING)}
+              title={t('kitchen.stepBackPreparing', 'Move back to Preparing')}
+              aria-label={t('kitchen.stepBackPreparing', 'Move back to Preparing')}
+              className="px-3 py-3 rounded-xl bg-gray-200/80 dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-300 dark:hover:bg-slate-700 transition-colors tap-target"
+            >
+              <RotateCcw size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleServed}
+              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl
+                bg-blue-600 hover:bg-blue-700 active:bg-blue-800
+                text-white font-bold text-sm transition-all tap-target shadow-xs"
+            >
+              <CheckCircle2 size={18} />
+              <span>{t('kitchen.kotServedButton', 'Mark Served')}</span>
+            </button>
+          </div>
         )}
       </div>
     </div>

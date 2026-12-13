@@ -75,11 +75,15 @@ const Login: React.FC = () => {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isLockedOut) return;
     if (e.key >= '0' && e.key <= '9') {
       handleDigit(e.key);
     } else if (e.key === 'Backspace') {
       handleBackspace();
     } else if (e.key === 'Enter' && pin.length >= MIN_PIN_LENGTH) {
+      if (e.target instanceof HTMLButtonElement) {
+        e.preventDefault();
+      }
       handleSubmit();
     } else if (e.key === 'Escape') {
       handleClear();
@@ -143,7 +147,7 @@ const Login: React.FC = () => {
 
         <div className="h-6 mb-1">
           {errorDisplay && (
-            <p className="text-center text-red-400 text-sm animate-fade-in">
+            <p role="alert" aria-live="polite" className="text-center text-red-400 text-sm animate-fade-in">
               {errorDisplay}
             </p>
           )}
@@ -196,8 +200,9 @@ const Login: React.FC = () => {
             <button
               onClick={handleBackspace}
               disabled={isLoading}
+              aria-label={t('login.backspace', 'Backspace')}
               className="h-16 rounded-2xl border border-transparent
-                text-white/60 flex items-center justify-center
+                text-white/75 flex items-center justify-center
                 transition-all duration-150 select-none
                 hover:text-white hover:bg-white/[0.06]
                 active:scale-95 disabled:opacity-40 disabled:pointer-events-none"

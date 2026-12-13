@@ -892,7 +892,7 @@ const Tables: React.FC = () => {
   const handleDeleteFloor = async (floorId: number) => {
     const floorTables = tablesByFloor(floorId);
     if (floorTables.length > 0) {
-      alert(t('tables.cannotDeleteFloorWithTables'));
+      toast.error(t('tables.cannotDeleteFloorWithTables'));
       return;
     }
     try {

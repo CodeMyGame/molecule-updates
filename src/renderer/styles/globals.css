@@ -110,31 +110,42 @@
 .dark .border-indigo-150, .dark .border-indigo-200, .dark .border-indigo-300 { border-color: rgba(99, 102, 241, 0.35) !important; }
 .dark .border-purple-200, .dark .border-purple-300 { border-color: rgba(139, 92, 246, 0.35) !important; }
 
-/* Hover states */
+/* Hover & Active states */
 .dark .hover\:bg-gray-50:hover { background-color: #1f2937 !important; }
 .dark .hover\:bg-gray-100:hover { background-color: #283040 !important; }
 .dark .hover\:bg-gray-200:hover { background-color: #374151 !important; }
+.dark .active\:bg-gray-200:active { background-color: #374151 !important; }
+.dark .active\:bg-gray-300:active { background-color: #4b5563 !important; }
+.dark .text-gray-300 { color: #cbd5e1 !important; }
 
-/* Focus rings */
+/* Focus rings & keyboard focus-visible */
 .dark .focus\:ring-blue-300:focus { --tw-ring-color: rgba(59, 130, 246, 0.4) !important; }
 .dark .focus\:border-blue-400:focus { border-color: #3b82f6 !important; }
 .dark :focus { --tw-ring-offset-color: #111827 !important; }
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
 
-/* Input/form elements in dark mode */
-.dark input:not([type="checkbox"]):not([type="radio"]),
-.dark select,
-.dark textarea {
-  background-color: #1f2937 !important;
-  color: #f3f4f6 !important;
-  border-color: #4b5563 !important;
+/* Input/form elements in dark mode (zero-specificity so explicit Tailwind classes override cleanly) */
+:where(.dark) input:not([type="checkbox"]):not([type="radio"]),
+:where(.dark) select,
+:where(.dark) textarea {
+  background-color: #1f2937;
+  color: #f3f4f6;
+  border-color: #4b5563;
 }
-.dark input::placeholder, .dark textarea::placeholder {
-  color: #9ca3af !important;
+:where(.dark) input::placeholder,
+:where(.dark) textarea::placeholder {
+  color: #9ca3af;
 }
-.dark input[type="checkbox"],
-.dark input[type="radio"] {
-  background-color: #1f2937 !important;
-  border-color: #4b5563 !important;
+:where(.dark) input[type="checkbox"],
+:where(.dark) input[type="radio"] {
+  background-color: #1f2937;
+  border-color: #4b5563;
 }
 /* Customer digital menu inputs retain their deep luxury navy input styling */
 .customer-menu input,
@@ -949,7 +960,8 @@
   background-size: 800px 100%;
 }
 
-[data-theme="oled"] .shimmer {
+.dark.theme-black .shimmer,
+.theme-black .shimmer {
   background: linear-gradient(
     90deg,
     #151518 25%,
@@ -1045,7 +1057,13 @@
   .kds-card-enter,
   .kds-card-exit,
   .animate-fade-in,
-  .animate-slide-up {
+  .animate-slide-up,
+  .animate-bell-ring,
+  .animate-bell-ring-fast,
+  .animate-amber-glow,
+  .animate-low-stock-blink,
+  .animate-long-hour,
+  .ai-dot-wave {
     animation: none !important;
   }
   .sidebar-active-pill {
@@ -1067,7 +1085,13 @@ html.reduce-motion .menu-tap-flash,
 html.reduce-motion .kds-card-enter,
 html.reduce-motion .kds-card-exit,
 html.reduce-motion .animate-fade-in,
-html.reduce-motion .animate-slide-up {
+html.reduce-motion .animate-slide-up,
+html.reduce-motion .animate-bell-ring,
+html.reduce-motion .animate-bell-ring-fast,
+html.reduce-motion .animate-amber-glow,
+html.reduce-motion .animate-low-stock-blink,
+html.reduce-motion .animate-long-hour,
+html.reduce-motion .ai-dot-wave {
   animation: none !important;
 }
 

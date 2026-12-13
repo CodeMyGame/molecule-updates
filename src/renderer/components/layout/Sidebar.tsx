@@ -186,7 +186,8 @@ const Sidebar: React.FC = () => {
             <button
               onClick={toggleSidebar}
               title={t('nav.expandSidebar')}
-              className="w-full flex items-center justify-center py-0.5 text-gray-400 hover:text-white transition-colors"
+              aria-label={t('nav.expandSidebar')}
+              className="w-full flex items-center justify-center py-2 text-gray-400 hover:text-white transition-colors"
             >
               <Menu size={16} />
             </button>
@@ -205,7 +206,8 @@ const Sidebar: React.FC = () => {
               <button
                 onClick={toggleSidebar}
                 title={t('nav.collapseSidebar')}
-                className="p-1 text-gray-400 hover:text-white transition-colors rounded-md hover:bg-gray-800 shrink-0"
+                aria-label={t('nav.collapseSidebar')}
+                className="p-2 text-gray-400 hover:text-white transition-colors rounded-md hover:bg-gray-800 shrink-0"
               >
                 <Menu size={15} />
               </button>
@@ -370,9 +372,10 @@ const Sidebar: React.FC = () => {
           <Tooltip text={`${currentUser?.name ?? t('common.unknown')} (${t('nav.logout')})`} position="right" className="w-full">
             <button
               onClick={handleLogout}
+              aria-label={t('nav.logout')}
               className="w-full flex items-center justify-center text-gray-400 hover:text-red-400 transition-colors"
             >
-              <div className="w-8 h-8 rounded-full bg-gray-800 border border-gray-700 flex items-center justify-center text-[11px] font-bold text-gray-200 hover:border-red-500 transition-colors">
+              <div className="w-9 h-9 rounded-full bg-gray-800 border border-gray-700 flex items-center justify-center text-xs font-bold text-gray-200 hover:border-red-500 transition-colors">
                 {currentUser?.name?.charAt(0).toUpperCase() || 'U'}
               </div>
             </button>
@@ -396,9 +399,10 @@ const Sidebar: React.FC = () => {
               <button
                 onClick={handleLogout}
                 title={t('nav.logout')}
-                className="p-1 text-gray-400 hover:text-red-400 transition-colors rounded-md hover:bg-gray-800 shrink-0"
+                aria-label={t('nav.logout')}
+                className="p-2 text-gray-400 hover:text-red-400 transition-colors rounded-md hover:bg-gray-800 shrink-0"
               >
-                <LogOut size={13} />
+                <LogOut size={14} />
               </button>
             </Tooltip>
           </div>
@@ -406,8 +410,18 @@ const Sidebar: React.FC = () => {
       </div>
       {/* Logout confirmation modal */}
       {logoutModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setLogoutModal(null)}>
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 w-[340px] overflow-hidden animate-slide-up" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-[1.5px] animate-fade-in"
+          onClick={() => setLogoutModal(null)}
+          onKeyDown={(e) => e.key === 'Escape' && setLogoutModal(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('sidebar.endShiftLogout')}
+            className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 w-[340px] overflow-hidden animate-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Header */}
             <div className="bg-gray-50 dark:bg-gray-900 px-6 pt-5 pb-4 text-center border-b border-gray-100 dark:border-gray-700">
               <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-950/60 flex items-center justify-center mx-auto mb-3">

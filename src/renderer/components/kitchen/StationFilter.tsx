@@ -51,7 +51,7 @@ const StationFilter: React.FC<StationFilterProps> = ({
             type="button"
             onClick={() => onSelect(station.key)}
             className={`
-              relative flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold
+              relative flex items-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold
               transition-all duration-150 select-none whitespace-nowrap
               ${
                 isActive

@@ -72,7 +72,7 @@ function getQuickCashOptions(totalPaise: number): number[] {
     set.add(Math.ceil(totalRupees / 100) * 100);
   }
 
-  const standardNotes = [50, 100, 200, 500, 1000, 2000];
+  const standardNotes = [50, 100, 200, 500, 2000];
   for (const note of standardNotes) {
     if (note > totalRupees) {
       set.add(note);
@@ -506,7 +506,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
                       key={chip.label}
                       type="button"
                       onClick={() => setTipInput(chip.val > 0 ? String(chip.val) : '')}
-                      className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border transition-all ${
+                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-all ${
                         isSelected
                           ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
                           : 'bg-white dark:bg-gray-700 border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100'
@@ -640,7 +640,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
                       const cur = parseFloat(cashTenderedInput) || totalRupees;
                       setCashTenderedInput(String(cur + inc));
                     }}
-                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100/70 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-200 transition-colors"
+                    className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-emerald-100/70 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-200 transition-colors"
                   >
                     +{cs}{inc}
                   </button>
@@ -717,27 +717,44 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
           </div>
         )}
 
-        {/* COMPACT CASH VIEW WHEN CALCULATOR IS OFF */}
+        {/* COMPACT CASH VIEW WHEN CALCULATOR IS OFF — includes 1-tap quick cash chips */}
         {activeMode === 'cash' && !showCashCalc && (
-          <div className="bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/60 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
-            <span className="text-xs text-emerald-900 dark:text-emerald-200 font-medium flex items-center gap-2">
-              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-              <span>{t('paymentModal.cashExact', 'Paying exact amount in cash')}: <strong className="font-mono font-bold">{formatCurrency(totalWithTip)}</strong></span>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setShowCashCalc(true);
-                setTimeout(() => {
-                  cashInputRef.current?.focus();
-                  cashInputRef.current?.select();
-                }, 50);
-              }}
-              className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-white flex items-center gap-1.5 py-1 px-2.5 rounded-lg bg-emerald-100/70 dark:bg-emerald-900/40 hover:bg-emerald-200/80 transition-colors"
-            >
-              <Calculator size={13} />
-              <span>{t('paymentModal.openCashCalculator', 'Cash Calculator')}</span>
-            </button>
+          <div className="bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/60 rounded-xl p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-emerald-900 dark:text-emerald-200 font-medium flex items-center gap-2">
+                <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                <span>{t('paymentModal.cashExact', 'Paying exact amount in cash')}: <strong className="font-mono font-bold">{formatCurrency(totalWithTip)}</strong></span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCashCalc(true);
+                  setTimeout(() => {
+                    cashInputRef.current?.focus();
+                    cashInputRef.current?.select();
+                  }, 50);
+                }}
+                className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-white flex items-center gap-1.5 py-1.5 px-3 rounded-lg bg-emerald-100/70 dark:bg-emerald-900/40 hover:bg-emerald-200/80 transition-colors"
+              >
+                <Calculator size={13} />
+                <span>{t('paymentModal.openCashCalculator', 'Cash Calculator')}</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {quickCashOptions.slice(1).map((amount) => (
+                <button
+                  key={amount}
+                  type="button"
+                  onClick={() => {
+                    setCashTenderedInput(String(amount));
+                    setShowCashCalc(true);
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold border bg-white dark:bg-gray-800 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 transition-colors"
+                >
+                  {cs}{amount}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -882,7 +899,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
               {activeMode === 'card' ? <CreditCard size={14} className="text-blue-600" /> : <Smartphone size={14} className="text-purple-600" />}
               <span>{activeMode === 'card' ? t('paymentModal.cardLast4', 'Card Last 4 Digits (Optional)') : t('paymentModal.transactionId', 'UPI Reference / UTR Number')}</span>
             </label>
-            <input
+                <input
               type="text"
               value={reference}
               onChange={(e) => {
@@ -898,6 +915,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
                 referenceError ? 'border-red-400' : 'border-gray-300 dark:border-gray-600'
               }`}
             />
+            {referenceError && <p role="alert" className="text-xs text-red-500">{referenceError}</p>}
           </div>
         )}
 

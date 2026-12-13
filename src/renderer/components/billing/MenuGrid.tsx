@@ -106,7 +106,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
     return compact ? 120 : 144;
   });
 
-  const onCategoryResizeStart = useCallback((e: React.MouseEvent) => {
+  const onCategoryResizeStart = useCallback((e: React.PointerEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const startWidth = categorySidebarWidth;
@@ -114,7 +114,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
     let animId: number | null = null;
     let currentX = startX;
 
-    const onMouseMove = (ev: MouseEvent) => {
+    const onPointerMove = (ev: PointerEvent) => {
       currentX = ev.clientX;
       if (animId === null) {
         animId = requestAnimationFrame(() => {
@@ -126,13 +126,13 @@ const MenuGrid: React.FC<MenuGridProps> = ({
       }
     };
 
-    const onMouseUp = () => {
+    const onPointerUp = () => {
       if (animId !== null) {
         cancelAnimationFrame(animId);
         animId = null;
       }
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerup', onPointerUp);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
       setCategorySidebarWidth((finalW) => {
@@ -143,8 +143,8 @@ const MenuGrid: React.FC<MenuGridProps> = ({
       });
     };
 
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointerup', onPointerUp);
     document.body.style.cursor = 'col-resize';
     document.body.style.userSelect = 'none';
   }, [categorySidebarWidth]);
@@ -614,9 +614,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
         onAddToCart(item);
       } finally {
         setLoadingItem(null);
-        setTimeout(() => {
-          clickedItemsRef.current.delete(item.id);
-        }, 300);
+        clickedItemsRef.current.delete(item.id);
       }
     },
     [getVariations, getAddons, onAddToCart]
@@ -752,8 +750,8 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Category sidebar resize handle (VS Code style sash) */}
       <div
-        className="group relative flex-shrink-0 w-2 -mx-[4px] cursor-col-resize z-10 flex items-center justify-center select-none"
-        onMouseDown={onCategoryResizeStart}
+        className="group relative flex-shrink-0 w-2.5 -mx-[4px] cursor-col-resize z-10 flex items-center justify-center select-none touch-none"
+        onPointerDown={onCategoryResizeStart}
         title={t('billing.resizeCategorySidebar', 'Drag to resize category section')}
       >
         {/* Sash hairline */}
@@ -926,12 +924,12 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                         ${!isAvailable && !isLowStock ? 'opacity-50 bg-gray-100 dark:bg-gray-800/50' : ''}`}
                     >
                       {item.isVeg ? (
-                        <div className="flex-shrink-0 w-2.5 h-2.5 border-[1.5px] border-green-600 rounded-sm flex items-center justify-center">
-                          <CircleDot size={5} className="text-green-600" />
+                        <div className="flex-shrink-0 w-3 h-3 border-[1.5px] border-green-600 rounded-sm flex items-center justify-center" title="Veg">
+                          <CircleDot size={6} className="text-green-600" />
                         </div>
                       ) : (
-                        <div className="flex-shrink-0 w-2.5 h-2.5 border-[1.5px] border-red-600 rounded-sm flex items-center justify-center">
-                          <CircleDot size={5} className="text-red-600" />
+                        <div className="flex-shrink-0 w-3 h-3 border-[1.5px] border-red-600 rounded-sm flex items-center justify-center" title="Non-Veg">
+                          <span className="w-0 h-0 border-l-[3.5px] border-l-transparent border-r-[3.5px] border-r-transparent border-b-[6px] border-b-red-600" />
                         </div>
                       )}
                       <span className="flex-1 font-medium text-gray-900 dark:text-gray-100 text-[11px] leading-tight truncate">
@@ -941,7 +939,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                         <span
                           className={`flex-shrink-0 px-1.5 py-0.2 rounded text-[9px] font-bold ${
                             isLowStock
-                              ? 'bg-red-600 text-white animate-pulse'
+                              ? 'bg-red-600 text-white'
                               : 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
                           }`}
                         >
@@ -960,9 +958,9 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                       )}
                       <span
                         onClick={(e) => toggleFavorite(e, item.id)}
-                        className={`flex-shrink-0 cursor-pointer transition-colors ${favoriteIds.includes(item.id) ? 'text-amber-400' : 'text-gray-300 dark:text-gray-600 hover:text-amber-300 dark:hover:text-amber-400'}`}
+                        className={`flex-shrink-0 p-1.5 -m-1 cursor-pointer transition-colors ${favoriteIds.includes(item.id) ? 'text-amber-400' : 'text-gray-300 dark:text-gray-600 hover:text-amber-300 dark:hover:text-amber-400'}`}
                       >
-                        <Star size={10} fill={favoriteIds.includes(item.id) ? 'currentColor' : 'none'} />
+                        <Star size={12} fill={favoriteIds.includes(item.id) ? 'currentColor' : 'none'} />
                       </span>
                       {loadingItem === item.id && (
                         <Loader2 size={12} className="flex-shrink-0 text-blue-500 animate-spin" />
@@ -1000,15 +998,15 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                   ${isLowStock ? 'animate-low-stock-blink' : ''}
                   ${!isAvailable && !isLowStock ? 'opacity-50 bg-gray-50/80 dark:bg-gray-800/40' : ''}`}
               >
-                {/* Veg / Non-veg indicator */}
+                {/* Veg / Non-veg indicator (FSSAI dot vs triangle for colorblind clarity) */}
                 <div className={`absolute ${compact ? 'top-1 right-1' : 'top-1.5 right-1.5'}`}>
                   {item.isVeg ? (
-                    <div className={`border-2 border-green-600 rounded-sm flex items-center justify-center ${compact ? 'w-2.5 h-2.5' : 'w-3 h-3'}`}>
-                      <CircleDot size={compact ? 5 : 6} className="text-green-600" />
+                    <div className={`border-2 border-green-600 rounded-sm flex items-center justify-center ${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'}`} title="Veg">
+                      <CircleDot size={compact ? 6 : 7} className="text-green-600" />
                     </div>
                   ) : (
-                    <div className={`border-2 border-red-600 rounded-sm flex items-center justify-center ${compact ? 'w-2.5 h-2.5' : 'w-3 h-3'}`}>
-                      <CircleDot size={compact ? 5 : 6} className="text-red-600" />
+                    <div className={`border-2 border-red-600 rounded-sm flex items-center justify-center ${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'}`} title="Non-Veg">
+                      <span className="w-0 h-0 border-l-[3.5px] border-l-transparent border-r-[3.5px] border-r-transparent border-b-[6px] border-b-red-600" />
                     </div>
                   )}
                 </div>
@@ -1053,9 +1051,9 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                   ) : <span />}
                   <span
                     onClick={(e) => toggleFavorite(e, item.id)}
-                    className={`cursor-pointer transition-colors ${favoriteIds.includes(item.id) ? 'text-amber-400' : 'text-gray-300 dark:text-gray-600 hover:text-amber-300 dark:hover:text-amber-400'}`}
+                    className={`p-1.5 -m-1.5 cursor-pointer transition-colors ${favoriteIds.includes(item.id) ? 'text-amber-400' : 'text-gray-300 dark:text-gray-600 hover:text-amber-300 dark:hover:text-amber-400'}`}
                   >
-                    <Star size={compact ? 10 : 12} fill={favoriteIds.includes(item.id) ? 'currentColor' : 'none'} />
+                    <Star size={compact ? 11 : 13} fill={favoriteIds.includes(item.id) ? 'currentColor' : 'none'} />
                   </span>
                 </div>
 

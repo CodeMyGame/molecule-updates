@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, Plus, Minus, Trash2, ShoppingCart, Check, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronLeft, Plus, Minus, Trash2, ShoppingCart, Check, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import {
   waiterApi,
   type MenuCategory,
@@ -50,6 +50,12 @@ const TakeOrder: React.FC = () => {
   const [topSellingIds, setTopSellingIds] = useState<number[]>([]);
   const [activeCategoryId, setActiveCategoryId] = useState<number | string | null>(null);
   const [loadingMenu, setLoadingMenu] = useState(false);
+  const [menuSearch, setMenuSearch] = useState('');
+  const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'nonveg'>('all');
+  const [showExistingItems, setShowExistingItems] = useState(false);
+  const [pendingTableSwitch, setPendingTableSwitch] = useState<Table | null>(null);
+  const [pickerError, setPickerError] = useState('');
+  const [editingNoteUid, setEditingNoteUid] = useState<string | null>(null);
 
   // Item picker (variations + addons)
   const [pickerItem, setPickerItem] = useState<MenuItem | null>(null);
@@ -144,17 +150,33 @@ const TakeOrder: React.FC = () => {
   }, [items]);
 
   const filteredItems = useMemo(() => {
-    if (activeCategoryId === FAV) {
-      return favoriteIds.map((id) => itemsById.get(id)).filter(Boolean) as MenuItem[];
+    let base: MenuItem[];
+    if (menuSearch.trim()) {
+      const q = menuSearch.trim().toLowerCase();
+      base = items.filter(
+        (i) => i.name.toLowerCase().includes(q) || (i.shortCode ?? '').toLowerCase().includes(q)
+      );
+    } else if (activeCategoryId === FAV) {
+      base = favoriteIds.map((id) => itemsById.get(id)).filter(Boolean) as MenuItem[];
+    } else if (activeCategoryId === TOP) {
+      base = topSellingIds.map((id) => itemsById.get(id)).filter(Boolean) as MenuItem[];
+    } else if (typeof activeCategoryId === 'number') {
+      base = items.filter((i) => i.categoryId === activeCategoryId);
+    } else {
+      base = items;
     }
-    if (activeCategoryId === TOP) {
-      return topSellingIds.map((id) => itemsById.get(id)).filter(Boolean) as MenuItem[];
+    if (dietFilter === 'veg') return base.filter((i) => i.isVeg ?? i.isVegetarian);
+    if (dietFilter === 'nonveg') return base.filter((i) => !(i.isVeg ?? i.isVegetarian));
+    return base;
+  }, [items, itemsById, activeCategoryId, favoriteIds, topSellingIds, menuSearch, dietFilter]);
+
+  const cartQtyByItemId = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const l of cart) {
+      map.set(l.menuItemId, (map.get(l.menuItemId) ?? 0) + l.quantity);
     }
-    if (typeof activeCategoryId === 'number') {
-      return items.filter((i) => i.categoryId === activeCategoryId);
-    }
-    return items;
-  }, [items, itemsById, activeCategoryId, favoriteIds, topSellingIds]);
+    return map;
+  }, [cart]);
 
   const cartTotal = useMemo(
     () => cart.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0),
@@ -273,21 +295,38 @@ const TakeOrder: React.FC = () => {
     if (!pickerItem) return;
     const variation = pickerVariations.find((v) => v.id === pickerVariationId) ?? null;
 
-    // Validate required addon groups
+    // Validate required addon groups with inline error inside picker modal
     for (const group of pickerAddons) {
       const selectedInGroup = group.addons.filter((a) => pickerSelectedAddonIds.has(a.id)).length;
       if (group.isRequired && selectedInGroup < group.minSelect) {
-        toast.error(t('waiter.atLeastFromGroup', { count: group.minSelect, name: group.name }));
+        setPickerError(t('waiter.atLeastFromGroup', { count: group.minSelect, name: group.name }));
         return;
       }
       if (selectedInGroup > group.maxSelect) {
-        toast.error(t('waiter.atMostFromGroup', { count: group.maxSelect, name: group.name }));
+        setPickerError(t('waiter.atMostFromGroup', { count: group.maxSelect, name: group.name }));
         return;
       }
     }
 
+    setPickerError('');
     addToCart(pickerItem, variation, [...pickerSelectedAddonIds], pickerNotes);
     setPickerItem(null);
+  };
+
+  const applyTableSelection = async (tbl: Table) => {
+    setTableId(tbl.id);
+    setExistingOrderId(null);
+    setExistingOrderItems([]);
+    setShowExistingItems(false);
+    if (tbl.status === 'occupied') {
+      try {
+        const order = await waiterApi.getOrderByTable(tbl.id);
+        if (order) {
+          setExistingOrderId(order.id);
+          setExistingOrderItems(order.items ?? []);
+        }
+      } catch { /* ignore */ }
+    }
   };
 
   const updateLineQty = (uid: string, delta: number) => {
@@ -409,9 +448,11 @@ const TakeOrder: React.FC = () => {
                 Array.from(groupedTables.entries()).map(([floor, tbls]) => (
                   <div key={floor} className="mb-3 last:mb-0">
                     <p className="text-xs uppercase text-gray-400 font-medium mb-1">{floor}</p>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
                       {tbls.map((tbl) => {
                         const isOccupied = tbl.status === 'occupied';
+                        const isDirty = tbl.status === 'dirty';
+                        const isReserved = tbl.status === 'reserved';
                         const isSelected = tableId === tbl.id;
                         const isLocked = !!tbl.lockedToOther;
                         const isMine = !!tbl.ownedByMe;
@@ -424,29 +465,26 @@ const TakeOrder: React.FC = () => {
                                 toast.error(t('waiter.tableLockedByOtherWaiter'));
                                 return;
                               }
-                              setTableId(tbl.id);
-                              setExistingOrderId(null);
-                              setExistingOrderItems([]);
-                              if (isOccupied) {
-                                try {
-                                  const order = await waiterApi.getOrderByTable(tbl.id);
-                                  if (order) {
-                                    setExistingOrderId(order.id);
-                                    setExistingOrderItems(order.items ?? []);
-                                  }
-                                } catch { /* ignore */ }
+                              if (cart.length > 0 && tableId !== null && tableId !== tbl.id) {
+                                setPendingTableSwitch(tbl);
+                                return;
                               }
+                              await applyTableSelection(tbl);
                             }}
-                            className={`px-2 py-2 rounded-lg border text-sm font-medium ${
+                            className={`px-2 py-2.5 min-h-[44px] rounded-xl border text-sm font-medium flex flex-col items-center justify-center ${
                               isLocked
                                 ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
                                 : isSelected
-                                  ? 'bg-blue-600 text-white border-blue-600'
+                                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                                   : isMine
                                     ? 'bg-emerald-50 text-emerald-800 border-emerald-400 ring-1 ring-emerald-300'
                                     : isOccupied
                                       ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                      : 'bg-white text-gray-700 border-gray-300'
+                                      : isDirty
+                                        ? 'bg-slate-100 text-slate-600 border-slate-300'
+                                        : isReserved
+                                          ? 'bg-purple-50 text-purple-800 border-purple-300'
+                                          : 'bg-white text-gray-700 border-gray-300'
                             }`}
                             title={
                               isLocked
@@ -456,7 +494,10 @@ const TakeOrder: React.FC = () => {
                                   : undefined
                             }
                           >
-                            {isLocked ? `🔒 ${tbl.name}` : isMine ? `★ ${tbl.name}` : tbl.name}
+                            <span>{isLocked ? `🔒 ${tbl.name}` : isMine ? `★ ${tbl.name}` : tbl.name}</span>
+                            <span className="text-[10px] opacity-75">
+                              {isLocked ? 'Busy' : isOccupied ? 'Running' : isDirty ? 'Dirty' : isReserved ? 'Reserved' : 'Free'}
+                            </span>
                           </button>
                         );
                       })}
@@ -466,30 +507,64 @@ const TakeOrder: React.FC = () => {
               )}
             </div>
 
-          <button
-            onClick={async () => {
-              if (!tableId) {
-                toast.error(t('waiter.pickTableFirst'));
-                return;
-              }
-              // Claim the table now so another waiter can't pick the same one
-              // while this waiter is browsing the menu.
-              try {
-                await waiterApi.claimTable(tableId);
-              } catch (err: any) {
-                toast.error(err?.message ?? t('waiter.couldNotClaim'));
-                // Re-fetch tables so the picker reflects the current lock state.
-                waiterApi.getTables().then(setTables).catch(() => {});
-                setTableId(null);
-                return;
-              }
-              setPhase('menu');
-            }}
-            className="w-full bg-blue-600 text-white font-semibold py-3 rounded-lg hover:bg-blue-700 active:bg-blue-800"
-          >
-            {t('waiter.continue')}
-          </button>
+          <div className="sticky bottom-0 pt-2 pb-1 bg-gray-50">
+            <button
+              onClick={async () => {
+                if (!tableId) {
+                  toast.error(t('waiter.pickTableFirst'));
+                  return;
+                }
+                try {
+                  await waiterApi.claimTable(tableId);
+                } catch (err: any) {
+                  toast.error(err?.message ?? t('waiter.couldNotClaim'));
+                  waiterApi.getTables().then(setTables).catch(() => {});
+                  setTableId(null);
+                  return;
+                }
+                setPhase('menu');
+              }}
+              className="w-full min-h-[48px] bg-blue-600 text-white font-semibold py-3 rounded-xl shadow-md hover:bg-blue-700 active:bg-blue-800"
+            >
+              {t('waiter.continue')}
+            </button>
+          </div>
         </div>
+        {pendingTableSwitch && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-xs w-full p-4 space-y-3 shadow-xl">
+              <p className="font-semibold text-sm text-gray-900">
+                {t('waiter.switchTableTitle', 'Switch table & clear cart?')}
+              </p>
+              <p className="text-xs text-gray-600">
+                {t('waiter.switchTableDesc', {
+                  count: cart.length,
+                  table: pendingTableSwitch.name,
+                  defaultValue: 'You have {{count}} unsent item(s). Clear cart and switch to {{table}}?',
+                })}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setPendingTableSwitch(null)}
+                  className="flex-1 min-h-[40px] px-3 py-2 border border-gray-300 rounded-lg text-xs font-semibold text-gray-700"
+                >
+                  {t('common.cancel', 'Cancel')}
+                </button>
+                <button
+                  onClick={async () => {
+                    const target = pendingTableSwitch;
+                    setPendingTableSwitch(null);
+                    setCart([]);
+                    await applyTableSelection(target);
+                  }}
+                  className="flex-1 min-h-[40px] px-3 py-2 bg-red-600 text-white rounded-lg text-xs font-semibold"
+                >
+                  {t('waiter.clearAndSwitch', 'Clear & Switch')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -500,8 +575,8 @@ const TakeOrder: React.FC = () => {
   return (
     <div className="h-screen flex flex-col bg-gray-50">
       {/* Header */}
-      <header className="flex-shrink-0 bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between">
-        <button onClick={() => setPhase('setup')} className="flex items-center gap-1 text-sm text-gray-600">
+      <header className="flex-shrink-0 bg-white border-b border-gray-200 px-3 py-2 flex items-center justify-between">
+        <button onClick={() => setPhase('setup')} className="min-h-[40px] px-2 -ml-1 flex items-center gap-1 text-sm text-gray-600 rounded-lg active:bg-gray-100">
           <ChevronLeft size={18} />
           {t('waiter.back')}
         </button>
@@ -513,13 +588,13 @@ const TakeOrder: React.FC = () => {
             disabled={refreshingMenu}
             title={t('menu.refreshMenuItems', 'Refresh menu items')}
             aria-label={t('menu.refreshMenuItems', 'Refresh menu items')}
-            className="flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100 disabled:opacity-50"
+            className="flex items-center justify-center w-10 h-10 rounded-lg border border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100 disabled:opacity-50"
           >
-            <RefreshCw size={15} className={refreshingMenu ? 'animate-spin text-blue-600' : ''} />
+            <RefreshCw size={16} className={refreshingMenu ? 'animate-spin text-blue-600' : ''} />
           </button>
           <button
             onClick={() => setShowCart(true)}
-            className="relative flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-medium"
+            className="relative flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-medium"
           >
             <ShoppingCart size={16} />
             <span>{cartCount}</span>
@@ -530,13 +605,80 @@ const TakeOrder: React.FC = () => {
         </div>
       </header>
 
-      {/* Append-mode banner */}
+      {/* Append-mode banner with expandable active order preview */}
       {existingOrderId && (
         <div className="flex-shrink-0 bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-800">
-          {t('waiter.addingToOrder', { orderNumber: String(existingOrderId).padStart(3, '0') })}
-          {existingOrderItems.length > 0 && ` · ${t('waiter.alreadyOnTable', { count: existingOrderItems.length })}`}
+          <div className="flex items-center justify-between gap-2">
+            <span>
+              {t('waiter.addingToOrder', { orderNumber: String(existingOrderId).padStart(3, '0') })}
+              {existingOrderItems.length > 0 && ` · ${t('waiter.alreadyOnTable', { count: existingOrderItems.length })}`}
+            </span>
+            {existingOrderItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowExistingItems((v) => !v)}
+                className="font-semibold underline text-amber-900 shrink-0"
+              >
+                {showExistingItems ? t('common.hide', 'Hide') : t('waiter.viewExisting', 'View Items')}
+              </button>
+            )}
+          </div>
+          {showExistingItems && existingOrderItems.length > 0 && (
+            <div className="mt-1.5 pt-1.5 border-t border-amber-200/70 space-y-0.5 max-h-28 overflow-y-auto">
+              {existingOrderItems.map((it: any, idx: number) => (
+                <div key={it.id ?? idx} className="flex justify-between text-[11px]">
+                  <span>{it.quantity}× {it.name}</span>
+                  <span className="font-mono">{formatCurrency((it.unitPrice ?? 0) * (it.quantity ?? 1))}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
+
+      {/* Search + Veg/Non-Veg filter bar */}
+      <div className="flex-shrink-0 bg-white border-b border-gray-200 px-3 py-2 flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={menuSearch}
+            onChange={(e) => setMenuSearch(e.target.value)}
+            placeholder={t('menu.searchPlaceholder', 'Search menu...')}
+            className="w-full pl-8 pr-7 py-1.5 min-h-[38px] bg-gray-50 border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-400"
+          />
+          {menuSearch && (
+            <button
+              type="button"
+              onClick={() => setMenuSearch('')}
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {(['all', 'veg', 'nonveg'] as const).map((df) => (
+            <button
+              key={df}
+              type="button"
+              onClick={() => setDietFilter(df)}
+              className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                dietFilter === df
+                  ? df === 'veg'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : df === 'nonveg'
+                      ? 'bg-red-600 text-white border-red-600'
+                      : 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-gray-50 text-gray-700 border-gray-200'
+              }`}
+            >
+              {df === 'all' ? 'All' : df === 'veg' ? 'Veg' : 'Non-Veg'}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Category bar */}
       <div className="flex-shrink-0 bg-white border-b border-gray-200 overflow-x-auto no-scrollbar">
@@ -598,23 +740,44 @@ const TakeOrder: React.FC = () => {
               const outOfStock = isItemOutOfStock(item);
               const limitedStock = hasLimitedStock(item);
               const lowStock = isItemLowStock(item);
+              const inCartQty = cartQtyByItemId.get(item.id) ?? 0;
+              const isVegItem = item.isVeg ?? item.isVegetarian ?? true;
               return (
               <button
                 key={item.id}
                 onClick={() => !outOfStock && openPicker(item)}
                 disabled={outOfStock}
-                className={`text-left bg-white border border-gray-200 rounded-lg p-3 active:bg-blue-50 ${
-                  lowStock ? 'animate-low-stock-blink' : ''
-                } ${outOfStock && !lowStock ? 'opacity-50' : ''}`}
+                className={`relative text-left bg-white border rounded-xl p-3 active:bg-blue-50 min-h-[76px] ${
+                  inCartQty > 0 ? 'border-blue-400 ring-1 ring-blue-200' : 'border-gray-200'
+                } ${lowStock ? 'border-amber-400' : ''} ${outOfStock && !lowStock ? 'opacity-50' : ''}`}
               >
-                <p className="text-sm font-medium text-gray-900 line-clamp-2">{item.name}</p>
-                <div className="flex items-center justify-between gap-2 mt-1">
+                {inCartQty > 0 && (
+                  <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                    ×{inCartQty}
+                  </span>
+                )}
+                <div className="flex items-start gap-1.5 pr-6">
+                  <span
+                    className={`mt-1 w-3.5 h-3.5 border rounded-[2px] flex items-center justify-center shrink-0 ${
+                      isVegItem ? 'border-emerald-600' : 'border-red-600'
+                    }`}
+                    title={isVegItem ? 'Veg' : 'Non-Veg'}
+                  >
+                    {isVegItem ? (
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                    ) : (
+                      <span className="w-0 h-0 border-l-[3.5px] border-l-transparent border-r-[3.5px] border-r-transparent border-b-[6px] border-b-red-600" />
+                    )}
+                  </span>
+                  <p className="text-sm font-medium text-gray-900 line-clamp-2">{item.name}</p>
+                </div>
+                <div className="flex items-center justify-between gap-2 mt-1.5">
                   <p className="text-sm text-blue-600 font-semibold">{formatCurrency(item.basePrice)}</p>
                   {limitedStock && (
                     <span
                       className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                         lowStock
-                          ? 'bg-red-600 text-white animate-pulse'
+                          ? 'bg-red-600 text-white'
                           : 'bg-blue-50 text-blue-700 border border-blue-200'
                       }`}
                     >
@@ -635,13 +798,27 @@ const TakeOrder: React.FC = () => {
         )}
       </main>
 
+      {/* Sticky bottom View Cart bar for thumb-friendly ordering */}
+      {cartCount > 0 && !showCart && !pickerItem && (
+        <div className="flex-shrink-0 bg-white border-t border-gray-200 p-2.5">
+          <button
+            type="button"
+            onClick={() => setShowCart(true)}
+            className="w-full min-h-[46px] px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold text-sm flex items-center justify-between shadow-md"
+          >
+            <span>{t('waiter.viewCartItems', { count: cartCount, defaultValue: 'View Order ({{count}} items)' })}</span>
+            <span>{formatCurrency(cartTotal)} →</span>
+          </button>
+        </div>
+      )}
+
       {/* Item picker modal */}
       {pickerItem && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-[1.5px] z-40 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-in">
           <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col animate-slide-up">
             <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
               <p className="font-semibold text-gray-900">{pickerItem.name}</p>
-              <button onClick={() => setPickerItem(null)} className="text-gray-500">✕</button>
+              <button onClick={() => { setPickerError(''); setPickerItem(null); }} aria-label="Close" className="p-2 -mr-1 text-gray-500 rounded-lg">✕</button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {pickerLoading ? (
@@ -748,20 +925,23 @@ const TakeOrder: React.FC = () => {
                 </>
               )}
             </div>
-            <div className="px-4 py-3 border-t border-gray-200 flex gap-2">
-              <button
-                onClick={() => setPickerItem(null)}
-                className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700"
-              >
-                {t('waiter.cancel')}
-              </button>
-              <button
-                onClick={confirmPicker}
-                disabled={pickerLoading}
-                className="flex-1 px-3 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
-              >
-                {t('waiter.addToOrder')}
-              </button>
+            <div className="px-4 py-3 border-t border-gray-200 space-y-2">
+              {pickerError && <p role="alert" className="text-xs font-medium text-red-600">{pickerError}</p>}
+              <div className="flex gap-2">
+                <button
+                  onClick={() => { setPickerError(''); setPickerItem(null); }}
+                  className="flex-1 min-h-[44px] px-3 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700"
+                >
+                  {t('waiter.cancel')}
+                </button>
+                <button
+                  onClick={confirmPicker}
+                  disabled={pickerLoading}
+                  className="flex-1 min-h-[44px] px-3 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
+                >
+                  {t('waiter.addToOrder')}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -773,7 +953,7 @@ const TakeOrder: React.FC = () => {
           <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col animate-slide-up">
             <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
               <p className="font-semibold text-gray-900">{t('waiter.orderSummary')}</p>
-              <button onClick={() => setShowCart(false)} className="text-gray-500">✕</button>
+              <button onClick={() => setShowCart(false)} aria-label="Close" className="p-2 -mr-1 text-gray-500 rounded-lg">✕</button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-2">
               {cart.length === 0 && (
@@ -783,30 +963,54 @@ const TakeOrder: React.FC = () => {
                 <div key={line.uid} className="border border-gray-200 rounded-lg p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-900 truncate">{line.name}</p>
+                      <p className="text-sm font-medium text-gray-900">{line.name}</p>
                       {line.addonNames.length > 0 && (
                         <p className="text-xs text-gray-500">+ {line.addonNames.join(', ')}</p>
                       )}
-                      {line.notes && <p className="text-xs italic text-gray-500">"{line.notes}"</p>}
+                      {editingNoteUid === line.uid ? (
+                        <input
+                          autoFocus
+                          type="text"
+                          value={line.notes ?? ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCart((prev) => prev.map((c) => (c.uid === line.uid ? { ...c, notes: val || undefined } : c)));
+                          }}
+                          onBlur={() => setEditingNoteUid(null)}
+                          onKeyDown={(e) => e.key === 'Enter' && setEditingNoteUid(null)}
+                          placeholder={t('waiter.notesPlaceholder')}
+                          className="mt-1 w-full px-2 py-1 text-xs border border-blue-300 rounded outline-none"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setEditingNoteUid(line.uid)}
+                          className="mt-0.5 text-[11px] text-blue-600 hover:underline text-left block"
+                        >
+                          {line.notes ? `📝 "${line.notes}"` : `+ ${t('waiter.addNote', 'Add note')}`}
+                        </button>
+                      )}
                       <p className="text-xs text-gray-500 mt-0.5">{formatCurrency(line.unitPrice)} × {line.quantity}</p>
                     </div>
-                    <button onClick={() => removeLine(line.uid)} className="text-gray-400 hover:text-red-600 p-1">
-                      <Trash2 size={14} />
+                    <button onClick={() => removeLine(line.uid)} aria-label="Remove item" className="text-gray-400 hover:text-red-600 p-2 -mr-1 rounded-lg">
+                      <Trash2 size={15} />
                     </button>
                   </div>
                   <div className="mt-2 flex items-center gap-2">
                     <button
                       onClick={() => updateLineQty(line.uid, -1)}
-                      className="w-8 h-8 flex items-center justify-center bg-gray-100 rounded"
+                      aria-label="Decrease quantity"
+                      className="w-10 h-10 flex items-center justify-center bg-gray-100 rounded-lg"
                     >
-                      <Minus size={14} />
+                      <Minus size={15} />
                     </button>
-                    <span className="text-sm font-medium w-6 text-center">{line.quantity}</span>
+                    <span className="text-sm font-medium w-7 text-center">{line.quantity}</span>
                     <button
                       onClick={() => updateLineQty(line.uid, 1)}
-                      className="w-8 h-8 flex items-center justify-center bg-gray-100 rounded"
+                      aria-label="Increase quantity"
+                      className="w-10 h-10 flex items-center justify-center bg-gray-100 rounded-lg"
                     >
-                      <Plus size={14} />
+                      <Plus size={15} />
                     </button>
                     <span className="ml-auto text-sm font-semibold">{formatCurrency(line.unitPrice * line.quantity)}</span>
                   </div>

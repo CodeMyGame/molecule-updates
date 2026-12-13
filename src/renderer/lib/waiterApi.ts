@@ -34,6 +34,7 @@ export interface MenuItem {
   basePrice: number;
   taxRate: number;
   isAvailable: boolean;
+  isVeg?: boolean;
   isVegetarian?: boolean;
   station?: string;
   stockQuantity?: number | null;

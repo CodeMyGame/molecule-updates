@@ -166,6 +166,15 @@ const Header: React.FC = () => {
   useEffect(() => {
     fetchDaySession();
   }, [fetchDaySession]);
+
+  useEffect(() => {
+    if (!showBellMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowBellMenu(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showBellMenu]);
   const [slotHasContent, setSlotHasContent] = useState(false);
   const slotRef = useRef<HTMLElement | null>(null);
 
@@ -242,22 +251,24 @@ const Header: React.FC = () => {
       </div>
 
       {/* Center slot: fixed to remaining width with independent horizontal scroll */}
-      <div className="flex-1 min-w-0 h-full flex items-center overflow-hidden px-1">
+      <div className="flex-1 min-w-0 h-full flex items-center overflow-hidden px-1 gap-2">
         <div
           id="header-center-slot"
-          className={`w-full h-full flex items-center justify-start gap-1.5 overflow-x-auto ${
+          className={`flex-1 min-w-0 h-full flex items-center justify-start gap-1.5 overflow-x-auto ${
             slotHasContent ? '' : 'hidden'
           }`}
           style={{ scrollbarWidth: 'thin' }}
         />
-        <div className={`flex items-center justify-center gap-3 mx-auto ${slotHasContent ? 'hidden' : ''}`}>
-          <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-300 leading-none">
-            <Clock size={12} className="text-gray-400 dark:text-gray-500" />
-            <span>{formattedDate}</span>
-            <span className="font-mono font-medium text-gray-800 dark:text-gray-100">{formattedTime}</span>
-          </div>
-          <div className="flex items-center gap-1.5 leading-none px-2 py-0.5 rounded-full bg-gray-50 dark:bg-gray-700/50 border border-gray-200/60 dark:border-gray-600/60">
-            <div className={`w-1.5 h-1.5 rounded-full ${isDayOpen ? 'bg-emerald-500 animate-pulse' : 'bg-red-400'}`} />
+        <div className={`flex items-center justify-center gap-3 ${slotHasContent ? 'shrink-0' : 'mx-auto'}`}>
+          {!slotHasContent && (
+            <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-300 leading-none">
+              <Clock size={12} className="text-gray-400 dark:text-gray-500" />
+              <span>{formattedDate}</span>
+              <span className="font-mono font-medium text-gray-800 dark:text-gray-100">{formattedTime}</span>
+            </div>
+          )}
+          <div className="flex items-center gap-1.5 leading-none px-2 py-0.5 rounded-full bg-gray-50 dark:bg-gray-700/50 border border-gray-200/60 dark:border-gray-600/60 shrink-0">
+            <div className={`w-1.5 h-1.5 rounded-full ${isDayOpen ? 'bg-emerald-500' : 'bg-red-400'}`} />
             <span className={`text-[10px] font-semibold tracking-wide ${isDayOpen ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-400'}`}>
               {isDayOpen ? t('header.dayOpen') : t('header.dayClosed')}
             </span>
@@ -265,18 +276,18 @@ const Header: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex items-center gap-1 shrink-0 ml-3">
+      <div className="flex items-center gap-1 shrink-0 ml-2">
         {/* What's New Button */}
         <Tooltip text={t('whatsNew.button', "What's New")} position="bottom">
           <button
             onClick={() => openWhatsNew()}
-            className="relative flex items-center justify-center p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors active:scale-95"
+            className="relative flex items-center justify-center p-2 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors active:scale-95"
             title={t('whatsNew.button', "What's New")}
             aria-label={t('whatsNew.button', "What's New")}
           >
             <Rocket size={15} />
             {hasUnseenUpdate && (
-              <span className="absolute 0.5 top-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             )}
           </button>
         </Tooltip>
@@ -291,7 +302,7 @@ const Header: React.FC = () => {
               }
               openTour(0);
             }}
-            className="flex items-center justify-center p-1.5 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors active:scale-95"
+            className="flex items-center justify-center p-2 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors active:scale-95"
             title={t('header.quickTour', 'Quick Tour')}
             aria-label={t('header.quickTour', 'Quick Tour')}
           >
@@ -312,7 +323,7 @@ const Header: React.FC = () => {
         >
           <button
             onClick={toggleTheme}
-            className="flex items-center justify-center p-1.5 rounded-lg text-amber-500 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/50 transition-colors active:scale-95"
+            className="flex items-center justify-center p-2 rounded-lg text-amber-500 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/50 transition-colors active:scale-95"
             title={
               theme === 'light'
                 ? 'Switch to Dark Mode (Slate)'
@@ -336,7 +347,10 @@ const Header: React.FC = () => {
         <div className="relative flex items-center">
           <button
             onClick={handleToggleBell}
-            className={`group relative flex items-center justify-center p-1.5 rounded-lg transition-colors ${
+            aria-label={t('header.dailyHeadsUp', 'Daily Heads-Up & Notifications')}
+            aria-expanded={showBellMenu}
+            aria-haspopup="menu"
+            className={`group relative flex items-center justify-center p-2 rounded-lg transition-colors ${
               showBellMenu
                 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
                 : 'text-amber-500 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 active:scale-95'
@@ -350,7 +364,7 @@ const Header: React.FC = () => {
                   ? 'fill-amber-500 text-amber-600 dark:fill-amber-400 dark:text-amber-300'
                   : hasAlerts
                   ? 'fill-amber-400 text-amber-600 animate-bell-ring group-hover:animate-bell-ring-fast'
-                  : 'fill-amber-400/50 text-amber-500 animate-bell-ring group-hover:animate-bell-ring-fast'
+                  : 'text-gray-500 dark:text-slate-400'
               }`}
             />
             {hasAlerts && (
@@ -389,7 +403,8 @@ const Header: React.FC = () => {
                       e.stopPropagation();
                       fetchStats();
                     }}
-                    className={`p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:text-slate-400 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-800 border border-transparent hover:border-gray-200 dark:hover:border-slate-700 transition ${
+                    aria-label="Refresh daily overview"
+                    className={`p-2 rounded-lg text-gray-400 hover:text-gray-700 dark:text-slate-400 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-800 border border-transparent hover:border-gray-200 dark:hover:border-slate-700 transition ${
                       loadingStats ? 'animate-spin text-blue-600' : ''
                     }`}
                     title="Refresh data"
@@ -742,44 +757,44 @@ const Header: React.FC = () => {
     >
       {shiftReport && (
         <div className="space-y-4">
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-gray-500 dark:text-slate-400">
             {t('header.summaryFor', { name: shiftReport.staffName })}
           </p>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="bg-blue-50 rounded-lg p-3 text-center">
-              <p className="text-xl font-bold text-blue-900">{shiftReport.totalOrders}</p>
-              <p className="text-xs text-blue-600">{t('header.ordersHandled')}</p>
+            <div className="bg-blue-50 dark:bg-blue-950/50 rounded-lg p-3 text-center">
+              <p className="text-xl font-bold text-blue-900 dark:text-blue-200">{shiftReport.totalOrders}</p>
+              <p className="text-xs text-blue-600 dark:text-blue-400">{t('header.ordersHandled')}</p>
             </div>
-            <div className="bg-green-50 rounded-lg p-3 text-center">
-              <p className="text-xl font-bold text-green-900">{formatCurrency(shiftReport.totalRevenue)}</p>
-              <p className="text-xs text-green-600">{t('header.totalRevenue')}</p>
+            <div className="bg-green-50 dark:bg-emerald-950/50 rounded-lg p-3 text-center">
+              <p className="text-xl font-bold text-green-900 dark:text-emerald-200">{formatCurrency(shiftReport.totalRevenue)}</p>
+              <p className="text-xs text-green-600 dark:text-emerald-400">{t('header.totalRevenue')}</p>
             </div>
           </div>
 
-          <div className="bg-gray-50 rounded-lg p-4 space-y-2">
-            <h4 className="text-sm font-semibold text-gray-700">{t('header.collections')}</h4>
+          <div className="bg-gray-50 dark:bg-slate-800/60 rounded-lg p-4 space-y-2">
+            <h4 className="text-sm font-semibold text-gray-700 dark:text-slate-200">{t('header.collections')}</h4>
             <div className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-2 text-gray-600"><Banknote size={14} className="text-green-600" /> {t('header.cash')}</span>
-              <span className="font-medium">{formatCurrency(shiftReport.cashCollected)}</span>
+              <span className="flex items-center gap-2 text-gray-600 dark:text-slate-300"><Banknote size={14} className="text-green-600" /> {t('header.cash')}</span>
+              <span className="font-medium text-gray-900 dark:text-white">{formatCurrency(shiftReport.cashCollected)}</span>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-2 text-gray-600"><CreditCard size={14} className="text-blue-600" /> {t('header.card')}</span>
-              <span className="font-medium">{formatCurrency(shiftReport.cardCollected)}</span>
+              <span className="flex items-center gap-2 text-gray-600 dark:text-slate-300"><CreditCard size={14} className="text-blue-600" /> {t('header.card')}</span>
+              <span className="font-medium text-gray-900 dark:text-white">{formatCurrency(shiftReport.cardCollected)}</span>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-2 text-gray-600"><Smartphone size={14} className="text-purple-600" /> {t('header.upi')}</span>
-              <span className="font-medium">{formatCurrency(shiftReport.upiCollected)}</span>
+              <span className="flex items-center gap-2 text-gray-600 dark:text-slate-300"><Smartphone size={14} className="text-purple-600" /> {t('header.upi')}</span>
+              <span className="font-medium text-gray-900 dark:text-white">{formatCurrency(shiftReport.upiCollected)}</span>
             </div>
           </div>
 
           {(shiftReport.ordersByType ?? []).length > 0 && (
-            <div className="bg-gray-50 rounded-lg p-4">
-              <h4 className="text-sm font-semibold text-gray-700 mb-2">{t('header.ordersByType')}</h4>
+            <div className="bg-gray-50 dark:bg-slate-800/60 rounded-lg p-4">
+              <h4 className="text-sm font-semibold text-gray-700 dark:text-slate-200 mb-2">{t('header.ordersByType')}</h4>
               <div className="flex gap-4 text-sm">
                 {shiftReport.ordersByType.map((ot: any) => (
-                  <span key={ot.type} className="text-gray-600 capitalize">
-                    {ot.type.replace('_', ' ')}: <span className="font-medium">{ot.count}</span>
+                  <span key={ot.type} className="text-gray-600 dark:text-slate-300 capitalize">
+                    {ot.type.replace('_', ' ')}: <span className="font-medium text-gray-900 dark:text-white">{ot.count}</span>
                   </span>
                 ))}
               </div>

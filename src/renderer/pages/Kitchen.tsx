@@ -97,6 +97,7 @@ const KitchenDisplay: React.FC = () => {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem('kitchen.soundEnabled') === 'true';
   });
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const setSoundEnabled = (value: boolean) => {
     setSoundEnabledState(value);
     try {
@@ -185,7 +186,11 @@ const KitchenDisplay: React.FC = () => {
         if (ctx.state === 'suspended') {
           ctx.resume().catch(() => {});
         }
-        if (ctx.state !== 'running') return;
+        if (ctx.state !== 'running') {
+          setAudioBlocked(true);
+          return;
+        }
+        setAudioBlocked(false);
 
         const t0 = ctx.currentTime;
         const DURATION = 2.0;
@@ -261,22 +266,23 @@ const KitchenDisplay: React.FC = () => {
     };
   }, [activeKOTs, filteredKOTs.length, selectedStation]);
 
-  // Filtered displayed KOTs based on selected station AND status filter
+  // Filtered displayed KOTs (oldest/overdue first for rush clarity)
   const displayedKOTs = useMemo(() => {
-    if (statusFilter === 'all') return filteredKOTs;
+    let base = filteredKOTs;
     if (statusFilter === 'pending') {
-      return filteredKOTs.filter((k) => k.status === KOTStatus.PENDING || k.status === KOTStatus.SENT);
+      base = filteredKOTs.filter((k) => k.status === KOTStatus.PENDING || k.status === KOTStatus.SENT);
+    } else if (statusFilter === 'preparing') {
+      base = filteredKOTs.filter((k) => k.status === KOTStatus.PREPARING);
+    } else if (statusFilter === 'ready') {
+      base = filteredKOTs.filter((k) => k.status === KOTStatus.READY);
+    } else if (statusFilter === 'overdue') {
+      base = filteredKOTs.filter((k) => getElapsedMins(k.createdAt) >= 20);
     }
-    if (statusFilter === 'preparing') {
-      return filteredKOTs.filter((k) => k.status === KOTStatus.PREPARING);
-    }
-    if (statusFilter === 'ready') {
-      return filteredKOTs.filter((k) => k.status === KOTStatus.READY);
-    }
-    if (statusFilter === 'overdue') {
-      return filteredKOTs.filter((k) => getElapsedMins(k.createdAt) >= 20);
-    }
-    return filteredKOTs;
+    return [...base].sort((a, b) => {
+      const aTime = new Date((a.createdAt || '').replace(' ', 'T') + (String(a.createdAt).endsWith('Z') ? '' : 'Z')).getTime() || 0;
+      const bTime = new Date((b.createdAt || '').replace(' ', 'T') + (String(b.createdAt).endsWith('Z') ? '' : 'Z')).getTime() || 0;
+      return aTime - bTime;
+    });
   }, [filteredKOTs, statusFilter]);
 
   const handleUpdateStatus = (id: number, status: KOTStatus) => {
@@ -330,15 +336,20 @@ const KitchenDisplay: React.FC = () => {
           {/* Right Controls: Sound, Manual Refresh, Fullscreen, Clock */}
           <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={() => setSoundEnabled(!soundEnabled)}
-              className={`p-2 rounded-lg transition-colors border ${
+              onClick={() => {
+                setSoundEnabled(!soundEnabled);
+                if (soundEnabled) setAudioBlocked(false);
+              }}
+              aria-label={soundEnabled ? t('kitchen.muteSound') : t('kitchen.unmuteSound')}
+              className={`min-h-[38px] px-2.5 py-1.5 rounded-lg transition-colors border flex items-center gap-1.5 text-xs font-semibold ${
                 soundEnabled
                   ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800 shadow-2xs'
                   : 'bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-400 border-gray-200 dark:border-slate-700 hover:text-gray-900 dark:hover:text-white'
               }`}
               title={soundEnabled ? t('kitchen.muteSound') : t('kitchen.unmuteSound')}
             >
-              {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+              {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+              <span className="hidden xl:inline">{soundEnabled ? t('kitchen.soundOn', 'Sound On') : t('kitchen.soundMuted', 'Muted')}</span>
             </button>
             <button
               onClick={fetchKOTs}
@@ -472,11 +483,11 @@ const KitchenDisplay: React.FC = () => {
                 type="button"
                 onClick={() => setStatusFilter(statusFilter === 'overdue' ? 'all' : 'overdue')}
                 className={`
-                  px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all
+                  min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all
                   ${
                     statusFilter === 'overdue'
                       ? 'bg-rose-600 text-white shadow-2xs ring-2 ring-rose-400'
-                      : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-300 dark:border-rose-800 animate-pulse'
+                      : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-300 dark:border-rose-800'
                   }
                 `}
               >
@@ -500,6 +511,26 @@ const KitchenDisplay: React.FC = () => {
             <span>5s Auto-sync</span>
           </div>
         </div>
+        {audioBlocked && soundEnabled && (
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                const Ctor = (window as any).AudioContext || (window as any).webkitAudioContext;
+                if (Ctor) {
+                  const ctx: AudioContext = audioCtxRef.current ?? new Ctor();
+                  audioCtxRef.current = ctx;
+                  void ctx.resume().then(() => setAudioBlocked(false));
+                }
+              } catch {
+                setAudioBlocked(false);
+              }
+            }}
+            className="w-full px-5 py-1.5 bg-amber-50 dark:bg-amber-950/60 border-t border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-800 dark:text-amber-200 text-center hover:bg-amber-100"
+          >
+            🔔 {t('kitchen.tapToEnableSound', 'Browser blocked KOT chime audio — Tap here to enable sound alerts')}
+          </button>
+        )}
       </header>
 
       {/* KOT Main Surface */}
@@ -610,8 +641,15 @@ const KitchenDisplay: React.FC = () => {
                       {t('kitchen.orderNumberPrefix', { number: kot.orderNumber })}
                       {kot.tableName && ` - ${kot.tableName}`}
                     </div>
-                    <div className="text-gray-400 dark:text-slate-500 text-[11px] mt-0.5">
-                      {t('kitchen.itemCount', { count: kot.items.length })}
+                    <div className="flex items-center justify-between gap-2 text-gray-400 dark:text-slate-500 text-[11px] mt-1">
+                      <span>{t('kitchen.itemCount', { count: kot.items.length })}</span>
+                      <button
+                        type="button"
+                        onClick={() => updateKOTStatus(kot.id, KOTStatus.READY)}
+                        className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-semibold hover:bg-blue-100 transition-colors"
+                      >
+                        {t('kitchen.recallKot', 'Recall')}
+                      </button>
                     </div>
                   </div>
                 ))}

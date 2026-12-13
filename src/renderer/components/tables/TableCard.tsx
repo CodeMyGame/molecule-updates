@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Clock, Pin, Pause, Check, GripVertical } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { currencySymbolForLanguage } from '../../lib/currencyLocale';
+import { useSharedTicker } from '../../hooks/useSharedTimer';
 import { TableStatus } from '../../../shared/enums';
 import type { Table } from '../../../shared/types/table.types';
 
@@ -39,9 +40,9 @@ const STATUS_STYLES: Record<
     labelKey: 'tables.statusOccupied',
   },
   [TableStatus.RESERVED]: {
-    bg: 'bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-900/40',
-    border: 'border-amber-300 dark:border-amber-800/60',
-    badge: 'bg-amber-600 text-white',
+    bg: 'bg-violet-50/80 dark:bg-violet-950/30 hover:bg-violet-100/70 dark:hover:bg-violet-900/40',
+    border: 'border-violet-300 dark:border-violet-800/60',
+    badge: 'bg-violet-600 text-white',
     labelKey: 'tables.statusReserved',
   },
   [TableStatus.DIRTY]: {
@@ -53,8 +54,11 @@ const STATUS_STYLES: Record<
 };
 
 function getElapsedMinutes(startedAt: string): number {
-  const ts = startedAt.endsWith('Z') ? startedAt : startedAt + 'Z';
-  return Math.floor((Date.now() - new Date(ts).getTime()) / 60000);
+  if (!startedAt) return 0;
+  const ts = startedAt.endsWith('Z') ? startedAt : startedAt.replace(' ', 'T') + 'Z';
+  const parsed = new Date(ts).getTime();
+  if (isNaN(parsed)) return 0;
+  return Math.max(0, Math.floor((Date.now() - parsed) / 60000));
 }
 
 function getWaitTimeColor(minutes: number): { text: string; bg: string } {
@@ -83,6 +87,7 @@ const TableCard: React.FC<TableCardProps> = ({
   kotBadge,
 }) => {
   const { t, i18n } = useTranslation();
+  const now = useSharedTicker();
 
   const formatPaise = (paise: number) =>
     `${currencySymbolForLanguage(i18n.language)}${(paise / 100).toFixed(0)}`;
@@ -106,7 +111,7 @@ const TableCard: React.FC<TableCardProps> = ({
   const isOccupied = table.status === TableStatus.OCCUPIED;
   const isHold = isOccupied && orderStatus === 'hold';
   const hasOrderInfo = isOccupied && orderTotal !== undefined;
-  const elapsedMins = orderStartedAt ? getElapsedMinutes(orderStartedAt) : 0;
+  const elapsedMins = useMemo(() => (orderStartedAt ? getElapsedMinutes(orderStartedAt) : 0), [orderStartedAt, now]);
   const waitColor = isHold ? { text: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/40' } : getWaitTimeColor(elapsedMins);
   // Flag tables sitting for 2+ hours so the admin notices them at a glance (unless on hold)
   const isLongHour = isOccupied && !isHold && elapsedMins >= LONG_HOUR_MINUTES;
@@ -152,10 +157,10 @@ const TableCard: React.FC<TableCardProps> = ({
       {/* Corner Status Badge */}
       <span
         className={`absolute -top-1 -right-1 font-bold rounded-full flex items-center justify-center gap-0.5 ${badgeBg} ${
-          compact ? 'text-[8px] px-1 py-0' : 'text-[9px] px-1.5 py-0.2'
+          compact ? 'text-[9px] px-1.5 py-0.5' : 'text-[9.5px] px-1.5 py-0.5'
         } ${isSelected ? 'ring-2 ring-white dark:ring-sky-400 shadow-xs' : ''}`}
       >
-        {isHold && <Pause size={compact ? 6 : 7} className="fill-current shrink-0" />}
+        {isHold && <Pause size={compact ? 7 : 8} className="fill-current shrink-0" />}
         {compact ? badgeLetter : badgeText}
       </span>
 

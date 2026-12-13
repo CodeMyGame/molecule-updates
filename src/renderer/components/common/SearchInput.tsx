@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 interface SearchInputProps {
   placeholder?: string;
   onChange: (value: string) => void;
+  value?: string;
   debounceMs?: number;
   className?: string;
   autoFocus?: boolean;
@@ -13,14 +14,21 @@ interface SearchInputProps {
 const SearchInput: React.FC<SearchInputProps> = ({
   placeholder,
   onChange,
+  value: controlledValue,
   debounceMs = 300,
   className = '',
   autoFocus = false,
 }) => {
   const { t } = useTranslation();
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(controlledValue ?? '');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (controlledValue !== undefined && controlledValue !== value) {
+      setValue(controlledValue);
+    }
+  }, [controlledValue]);
 
   useEffect(() => {
     if (autoFocus && inputRef.current) {
@@ -68,8 +76,10 @@ const SearchInput: React.FC<SearchInputProps> = ({
       />
       {value && (
         <button
+          type="button"
           onClick={handleClear}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400
+          aria-label={t('common.clearSearch', 'Clear search')}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 text-gray-400
             hover:text-gray-600 dark:hover:text-gray-300 rounded-md transition-colors"
         >
           <X size={14} />

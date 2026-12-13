@@ -840,9 +840,13 @@ const QrMenuStudio: React.FC = () => {
                       <p className="text-[11px] text-gray-500 dark:text-gray-400">Online menu for customer mobile phones</p>
                     </div>
                   </div>
-                  <span className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] rounded-full">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Live & Active</span>
+                  <span className={`flex items-center gap-1.5 px-2.5 py-1 font-semibold text-[11px] rounded-full ${
+                    lastSyncTime
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                  }`}>
+                    <span className={`w-2 h-2 rounded-full ${lastSyncTime ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                    <span>{lastSyncTime ? 'Cloud Synced' : networkInfo?.running ? 'LAN Active' : 'Local Only'}</span>
                   </span>
                 </div>
 
@@ -892,11 +896,11 @@ const QrMenuStudio: React.FC = () => {
                       onClick={handleSaveSettings}
                       className="px-3 py-2 bg-gray-900 hover:bg-black dark:bg-blue-600 dark:hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition"
                     >
-                      Save
+                      Save Local
                     </button>
                   </div>
                   <p className="text-[10px] text-gray-400 dark:text-gray-500">
-                    Locked automatically once synced to cloud or saved — stays the same even after a new license key.
+                    Locked automatically once synced to cloud or saved — click Sync Menu Now below so online QR visitors see slug, Wi-Fi & theme changes.
                   </p>
                 </div>
 
@@ -973,7 +977,7 @@ const QrMenuStudio: React.FC = () => {
                   onClick={handleSaveSettings}
                   className="w-full py-2 bg-gray-900 hover:bg-black dark:bg-blue-600 dark:hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition"
                 >
-                  Save Wi-Fi Settings
+                  Save Wi-Fi Settings (Local)
                 </button>
               </div>
             </div>
@@ -1016,7 +1020,8 @@ const QrMenuStudio: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Pan Controls & Tip */}
+                {/* Pan Controls (Tablet horizontal board only) */}
+                {previewDevice === 'tablet' && (
                 <div className="flex items-center gap-2 mb-3">
                   <button
                     type="button"
@@ -1038,6 +1043,7 @@ const QrMenuStudio: React.FC = () => {
                     <span>Right Column ▶</span>
                   </button>
                 </div>
+                )}
 
                 {previewDevice === 'tablet' ? (
                   /* Tablet / Digital Menu Board Mockup */
