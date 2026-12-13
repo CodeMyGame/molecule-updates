@@ -18,6 +18,7 @@ import {
   Moon,
   QrCode,
   Bot,
+  Atom,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../stores/auth.store';
@@ -25,8 +26,11 @@ import { useBillingStore } from '../../stores/billing.store';
 import { useDaySessionStore } from '../../stores/daySession.store';
 import { useUIStore } from '../../stores/ui.store';
 import { useAssistantStore } from '../../stores/assistant.store';
+import { useCountryStore } from '../../stores/country.store';
 import { ipc } from '../../lib/ipc';
 import Tooltip from '../common/Tooltip';
+import FestivalSidebarDecor from './FestivalSidebarDecor';
+import { resolveActiveFestival } from '../../lib/festivalThemes';
 import { useTranslation } from 'react-i18next';
 import { currencySymbolForLanguage } from '../../lib/currencyLocale';
 
@@ -81,7 +85,38 @@ const Sidebar: React.FC = () => {
   const isDayOpen = useDaySessionStore((s) => s.isDayOpen);
   const fetchDaySession = useDaySessionStore((s) => s.fetch);
   const setDaySession = useDaySessionStore((s) => s.setSession);
-  const { sidebarCollapsed, toggleSidebar } = useUIStore();
+  const {
+    sidebarCollapsed,
+    toggleSidebar,
+    theme,
+    reducedMotion,
+    festivalThemeEnabled,
+    festivalThemePreview,
+  } = useUIStore();
+  const countryId = useCountryStore((s) => s.countryId);
+  const [festivalTickDate, setFestivalTickDate] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setFestivalTickDate(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const activeFestivalMatch = resolveActiveFestival({
+    enabled: festivalThemeEnabled,
+    previewId: festivalThemePreview,
+    countryId,
+    now: festivalTickDate,
+  });
+  const activeFestival = activeFestivalMatch?.festival ?? null;
+  const festivalCountdownLabel = activeFestivalMatch
+    ? activeFestivalMatch.isPreview
+      ? `${activeFestivalMatch.festival.emoji} ${activeFestivalMatch.festival.name} (Preview)`
+      : activeFestivalMatch.daysUntil === 0
+      ? `${activeFestivalMatch.festival.emoji} ${activeFestivalMatch.festival.greeting}!`
+      : activeFestivalMatch.daysUntil === 1
+      ? `${activeFestivalMatch.festival.emoji} ${activeFestivalMatch.festival.name} tomorrow`
+      : `${activeFestivalMatch.festival.emoji} ${activeFestivalMatch.festival.name} in ${activeFestivalMatch.daysUntil}d`
+    : null;
   const isAssistantOpen = useAssistantStore((s) => s.isOpen);
   const toggleAssistant = useAssistantStore((s) => s.toggleAssistant);
   const { t, i18n } = useTranslation();
@@ -100,10 +135,13 @@ const Sidebar: React.FC = () => {
     }
     const navRect = navEl.getBoundingClientRect();
     const elRect = activeEl.getBoundingClientRect();
-    setActivePill({
-      top: elRect.top - navRect.top + navEl.scrollTop,
-      height: elRect.height,
-    });
+    const nextTop = Math.round((elRect.top - navRect.top + navEl.scrollTop) * 10) / 10;
+    const nextHeight = Math.round(elRect.height * 10) / 10;
+    setActivePill((prev) =>
+      prev && Math.abs(prev.top - nextTop) < 0.5 && Math.abs(prev.height - nextHeight) < 0.5
+        ? prev
+        : { top: nextTop, height: nextHeight }
+    );
   }, [location.pathname]);
 
   useLayoutEffect(() => {
@@ -114,7 +152,7 @@ const Sidebar: React.FC = () => {
       window.clearTimeout(timer);
       window.removeEventListener('resize', measureActivePill);
     };
-  }, [measureActivePill, sidebarCollapsed]);
+  }, [measureActivePill, sidebarCollapsed, activeFestival?.id]);
 
   const getGroupLabel = (groupKey: string): string => {
     switch (groupKey) {
@@ -175,19 +213,37 @@ const Sidebar: React.FC = () => {
 
   return (
     <aside
-      className={`pos-sidebar transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden z-30 relative select-none ${
+      data-festival={activeFestival ? 'true' : undefined}
+      style={activeFestival ? { borderRightColor: activeFestival.sidebarBorderRight } : undefined}
+      className={`pos-sidebar transition-[width,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden z-30 relative select-none ${
         sidebarCollapsed ? 'w-14' : 'w-36'
       }`}
     >
+      {activeFestival && (
+        <FestivalSidebarDecor
+          festival={activeFestival}
+          isBlackTheme={theme === 'black'}
+          reducedMotion={reducedMotion}
+          collapsed={sidebarCollapsed}
+        />
+      )}
+
       {/* Restaurant branding + toggle */}
-      <div className="px-2.5 py-2 border-b border-gray-800 flex items-center justify-between">
+      <div
+        style={activeFestival ? { borderBottomColor: activeFestival.sectionBorderColor } : undefined}
+        className={`relative z-10 px-2.5 ${activeFestival ? 'pt-3 pb-2' : 'py-2'} border-b border-gray-800 flex items-center justify-between`}
+      >
         {sidebarCollapsed ? (
-          <Tooltip text={t('nav.expandSidebar')} position="right" className="w-full">
+          <Tooltip
+            text={festivalCountdownLabel ? `${t('nav.expandSidebar')} • ${festivalCountdownLabel}` : t('nav.expandSidebar')}
+            position="right"
+            className="w-full"
+          >
             <button
               onClick={toggleSidebar}
               title={t('nav.expandSidebar')}
               aria-label={t('nav.expandSidebar')}
-              className="w-full flex items-center justify-center py-2 text-gray-400 hover:text-white transition-colors"
+              className="w-full flex items-center justify-center py-2 text-gray-300 hover:text-white transition-colors"
             >
               <Menu size={16} />
             </button>
@@ -195,8 +251,11 @@ const Sidebar: React.FC = () => {
         ) : (
           <>
             <div className="flex items-center gap-1.5 min-w-0">
-              <div className="w-5 h-5 rounded-md bg-blue-600 flex items-center justify-center text-white font-black text-[10px] shrink-0 shadow-xs">
-                M
+              <div
+                style={activeFestival ? { background: activeFestival.brandBadgeBg } : undefined}
+                className="w-5 h-5 rounded-md bg-gradient-to-br from-cyan-500 via-blue-600 to-violet-600 flex items-center justify-center text-white font-black text-[10px] shrink-0 shadow-xs"
+              >
+                {activeFestival ? activeFestival.emoji : <Atom size={13} strokeWidth={2.2} />}
               </div>
               <span className="text-xs font-bold text-white tracking-tight truncate whitespace-nowrap sidebar-label-enter">
                 Molecule
@@ -207,7 +266,7 @@ const Sidebar: React.FC = () => {
                 onClick={toggleSidebar}
                 title={t('nav.collapseSidebar')}
                 aria-label={t('nav.collapseSidebar')}
-                className="p-2 text-gray-400 hover:text-white transition-colors rounded-md hover:bg-gray-800 shrink-0"
+                className="p-2 text-gray-300 hover:text-white transition-colors rounded-md hover:bg-white/10 shrink-0"
               >
                 <Menu size={15} />
               </button>
@@ -216,17 +275,40 @@ const Sidebar: React.FC = () => {
         )}
       </div>
 
+      {/* Subtle festival banner badge when expanded */}
+      {activeFestival && !sidebarCollapsed && festivalCountdownLabel && (
+        <div
+          className="relative z-10 mx-2 mt-1.5 px-2 py-0.5 rounded-full text-[9px] font-semibold tracking-tight text-center truncate border border-white/10"
+          style={{
+            backgroundColor: activeFestival.badgeBg,
+            color: activeFestival.badgeText,
+          }}
+          title={festivalCountdownLabel}
+        >
+          {festivalCountdownLabel}
+        </div>
+      )}
+
       {/* Navigation */}
-      <nav ref={navRef} data-tour="sidebar-nav" className="relative flex-1 py-1 overflow-y-auto no-scrollbar">
+      <nav ref={navRef} data-tour="sidebar-nav" className="relative z-10 flex-1 py-1 overflow-y-auto no-scrollbar">
         {activePill && (
           <div
             aria-hidden="true"
-            className={`sidebar-active-pill pointer-events-none absolute bg-blue-600 shadow-xs transition-[top,height,left,right,border-radius] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] z-0 ${
+            className={`sidebar-active-pill pointer-events-none absolute top-0 bg-blue-600 shadow-xs z-0 ${
               sidebarCollapsed
-                ? 'w-9 left-1/2 -translate-x-1/2 rounded-xl'
+                ? 'left-2.5 right-2.5 rounded-xl'
                 : 'left-1.5 right-1.5 rounded-lg'
             }`}
-            style={{ top: activePill.top, height: activePill.height }}
+            style={{
+              height: activePill.height,
+              transform: `translate3d(0, ${activePill.top}px, 0)`,
+              ...(activeFestival
+                ? {
+                    background: activeFestival.activePillBg,
+                    boxShadow: activeFestival.activePillShadow,
+                  }
+                : {}),
+            }}
           />
         )}
         {NAV_GROUPS.map((group, groupIdx) => (
@@ -248,10 +330,10 @@ const Sidebar: React.FC = () => {
                       data-nav-path={item.path}
                       title={t(`nav.${item.key}`)}
                       className={({ isActive }) =>
-                        `relative z-10 flex items-center justify-center w-9 h-9 mx-auto rounded-xl transition-colors duration-150 ${
+                        `relative z-10 flex items-center justify-center w-9 h-9 mx-auto rounded-xl transition-colors duration-200 ${
                           isActive
                             ? `${activePill ? 'bg-transparent' : 'bg-blue-600 shadow-xs'} text-white`
-                            : 'text-gray-400 hover:bg-gray-800/80 hover:text-white'
+                            : 'text-gray-400 hover:bg-white/[0.08] hover:text-white'
                         }`
                       }
                     >
@@ -266,10 +348,10 @@ const Sidebar: React.FC = () => {
                     to={item.path}
                     data-nav-path={item.path}
                     className={({ isActive }) =>
-                      `relative z-10 flex items-center gap-2 px-2.5 py-1.5 mx-1.5 rounded-lg transition-colors duration-150 min-h-[32px] ${
+                      `relative z-10 flex items-center gap-2 px-2.5 py-1.5 mx-1.5 rounded-lg transition-colors duration-200 min-h-[32px] ${
                         isActive
                           ? `${activePill ? 'bg-transparent' : 'bg-blue-600 shadow-xs'} text-white font-medium`
-                          : 'text-gray-300 hover:bg-gray-800/80 hover:text-white'
+                          : 'text-gray-300 hover:bg-white/[0.08] hover:text-white'
                       }`
                     }
                   >
@@ -286,7 +368,18 @@ const Sidebar: React.FC = () => {
       </nav>
 
       {/* Action buttons */}
-      <div data-tour="day-session-toggle" className="border-t border-gray-800/80 px-2 py-2 flex flex-col gap-1.5 bg-gray-950/40">
+      <div
+        data-tour="day-session-toggle"
+        style={
+          activeFestival
+            ? {
+                borderTopColor: activeFestival.sectionBorderColor,
+                backgroundColor: activeFestival.footerBg,
+              }
+            : undefined
+        }
+        className="relative z-10 border-t border-gray-800/80 px-2 py-2 flex flex-col gap-1.5 bg-gray-950/40"
+      >
         {sidebarCollapsed ? (
           <>
             <Tooltip text="AI Assistant" position="right" className="w-full">
@@ -307,6 +400,7 @@ const Sidebar: React.FC = () => {
               <button
                 onClick={handleNewOrder}
                 title={t('header.newOrder')}
+                style={activeFestival ? { background: activeFestival.newOrderBtnBg } : undefined}
                 className="flex items-center justify-center w-9 h-9 mx-auto rounded-xl text-white bg-blue-600 hover:bg-blue-500 active:bg-blue-700 transition-colors shadow-xs"
               >
                 <Plus size={15} />
@@ -343,6 +437,7 @@ const Sidebar: React.FC = () => {
             </button>
             <button
               onClick={handleNewOrder}
+              style={activeFestival ? { background: activeFestival.newOrderBtnBg } : undefined}
               className="flex items-center justify-center gap-1.5 w-full py-1.5 px-2 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 active:bg-blue-700 transition-all shadow-xs truncate"
             >
               <Plus size={13} className="shrink-0" />
@@ -367,7 +462,17 @@ const Sidebar: React.FC = () => {
       </div>
 
       {/* Current user */}
-      <div className="border-t border-gray-800/80 px-2 py-2 bg-gray-950/60">
+      <div
+        style={
+          activeFestival
+            ? {
+                borderTopColor: activeFestival.sectionBorderColor,
+                backgroundColor: activeFestival.footerBg,
+              }
+            : undefined
+        }
+        className="relative z-10 border-t border-gray-800/80 px-2 py-2 bg-gray-950/60"
+      >
         {sidebarCollapsed ? (
           <Tooltip text={`${currentUser?.name ?? t('common.unknown')} (${t('nav.logout')})`} position="right" className="w-full">
             <button

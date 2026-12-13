@@ -1063,7 +1063,13 @@ select:focus-visible,
   .animate-amber-glow,
   .animate-low-stock-blink,
   .animate-long-hour,
-  .ai-dot-wave {
+  .ai-dot-wave,
+  .festival-particle-snow,
+  .festival-particle-sparks,
+  .festival-particle-twinkle,
+  .festival-particle-confetti,
+  .festival-particle-petals,
+  .festival-diya-flame {
     animation: none !important;
   }
   .sidebar-active-pill {
@@ -1091,13 +1097,29 @@ html.reduce-motion .animate-bell-ring-fast,
 html.reduce-motion .animate-amber-glow,
 html.reduce-motion .animate-low-stock-blink,
 html.reduce-motion .animate-long-hour,
-html.reduce-motion .ai-dot-wave {
+html.reduce-motion .ai-dot-wave,
+html.reduce-motion .festival-particle-snow,
+html.reduce-motion .festival-particle-sparks,
+html.reduce-motion .festival-particle-twinkle,
+html.reduce-motion .festival-particle-confetti,
+html.reduce-motion .festival-particle-petals,
+html.reduce-motion .festival-diya-flame {
   animation: none !important;
 }
 
 html.reduce-motion .sidebar-active-pill,
 html.reduce-motion .pos-sidebar {
   transition-duration: 0ms !important;
+}
+
+.sidebar-active-pill {
+  will-change: transform;
+  transition:
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    right 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 200ms ease;
 }
 
 /* ── Panel / Tab / Cart / Sidebar Micro-Transitions ────────── */
@@ -1281,4 +1303,137 @@ html.reduce-motion .pos-sidebar {
 
 .ai-dot-wave {
   animation: ai-dot-wave 1.1s ease-in-out infinite;
+}
+
+/* ── Festival Sidebar Theme Animations ──────────────────────── */
+.festival-crest-glow-snow {
+  filter: drop-shadow(0 3px 8px rgba(186, 230, 253, 0.35));
+}
+
+@keyframes festival-snow-fall {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(7px, 50vh, 0) scale(1);
+    opacity: 0.78;
+  }
+  90% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(-5px, 104vh, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes festival-sparks-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.7);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.92;
+  }
+  55% {
+    transform: translate3d(-6px, -54vh, 0) scale(1.1);
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(6px, -104vh, 0) scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes festival-twinkle-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.75);
+    opacity: 0.2;
+  }
+  50% {
+    transform: translate3d(3px, -8px, 0) scale(1.35);
+    opacity: 0.95;
+  }
+}
+
+@keyframes festival-confetti-drift {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(8px, 52vh, 0) rotate(140deg);
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(-7px, 104vh, 0) rotate(280deg);
+    opacity: 0;
+  }
+}
+
+@keyframes festival-petal-drift {
+  0% {
+    transform: translate3d(-2px, 0, 0) rotate(-15deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.82;
+  }
+  55% {
+    transform: translate3d(9px, 52vh, 0) rotate(65deg);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(-4px, 104vh, 0) rotate(140deg);
+    opacity: 0;
+  }
+}
+
+@keyframes festival-diya-flicker {
+  0%, 100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.festival-particle-snow {
+  animation: festival-snow-fall 9.5s linear infinite;
+  will-change: transform, opacity;
+}
+
+.festival-particle-sparks {
+  animation: festival-sparks-rise 9s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.festival-particle-twinkle {
+  animation: festival-twinkle-float 4.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.festival-particle-confetti {
+  animation: festival-confetti-drift 9.8s linear infinite;
+  will-change: transform, opacity;
+}
+
+.festival-particle-petals {
+  animation: festival-petal-drift 10.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.festival-diya-flame {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: festival-diya-flicker 2.2s ease-in-out infinite;
 }

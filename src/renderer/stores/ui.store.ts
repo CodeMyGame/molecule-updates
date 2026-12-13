@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { FestivalId } from '../lib/festivalThemes';
 
 interface Notification {
   id: string;
@@ -16,6 +17,8 @@ interface UIState {
   notifications: Notification[];
   theme: Theme;
   reducedMotion: boolean;
+  festivalThemeEnabled: boolean;
+  festivalThemePreview: FestivalId | null;
 
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -26,6 +29,8 @@ interface UIState {
   clearNotifications: () => void;
   setTheme: (theme: Theme) => void;
   setReducedMotion: (reduced: boolean) => void;
+  setFestivalThemeEnabled: (enabled: boolean) => void;
+  setFestivalThemePreview: (id: FestivalId | null) => void;
 }
 
 function getInitialTheme(): Theme {
@@ -56,6 +61,23 @@ function applyReducedMotionClass(reduced: boolean) {
   }
 }
 
+function getInitialFestivalThemeEnabled(): boolean {
+  try {
+    return localStorage.getItem('festival_theme_enabled') !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function getInitialFestivalThemePreview(): FestivalId | null {
+  try {
+    const val = localStorage.getItem('festival_theme_preview');
+    return val ? (val as FestivalId) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const useUIStore = create<UIState>((set, get) => ({
   sidebarCollapsed: true,
   activeModal: null,
@@ -63,6 +85,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   notifications: [],
   theme: getInitialTheme(),
   reducedMotion: getInitialReducedMotion(),
+  festivalThemeEnabled: getInitialFestivalThemeEnabled(),
+  festivalThemePreview: getInitialFestivalThemePreview(),
 
   toggleSidebar: () => {
     set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed }));
@@ -121,6 +145,28 @@ export const useUIStore = create<UIState>((set, get) => ({
     }
     applyReducedMotionClass(reduced);
     set({ reducedMotion: reduced });
+  },
+
+  setFestivalThemeEnabled: (enabled: boolean) => {
+    try {
+      localStorage.setItem('festival_theme_enabled', enabled ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+    set({ festivalThemeEnabled: enabled });
+  },
+
+  setFestivalThemePreview: (id: FestivalId | null) => {
+    try {
+      if (id) {
+        localStorage.setItem('festival_theme_preview', id);
+      } else {
+        localStorage.removeItem('festival_theme_preview');
+      }
+    } catch {
+      // ignore
+    }
+    set({ festivalThemePreview: id });
   },
 }));
 

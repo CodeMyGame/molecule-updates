@@ -1250,7 +1250,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                 ) : null}
 
                                 <div className="flex items-center gap-1.5 mt-1">
-                                  <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900">
+                                  <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-md bg-white dark:bg-gray-900">
                                     <Tooltip
                                       text={group.isSynced ? t('cart.voidItemTooltip', 'Cancel sent item (requires reason)') : t('cart.decreaseQty', 'Decrease quantity')}
                                       position="top"
@@ -1259,18 +1259,18 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                       <button
                                         onClick={() => handleGroupDecrement(group)}
                                         aria-label={t('cart.decreaseQty', 'Decrease quantity')}
-                                        className={`p-2 rounded-l-lg transition-all active:scale-90 ${
+                                        className={`px-1.5 py-1 rounded-l-md transition-all active:scale-90 ${
                                           group.isSynced
                                             ? 'text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40'
                                             : 'text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
                                         }`}
                                       >
-                                        <Minus size={12} />
+                                        <Minus size={11} />
                                       </button>
                                     </Tooltip>
                                     <span
                                       key={isQtyChanged ? `${rowKey}-q-${totalQty}` : undefined}
-                                      className={`px-2 text-xs font-semibold text-gray-900 dark:text-gray-100 min-w-[24px] text-center ${
+                                      className={`px-1.5 text-[11px] font-semibold text-gray-900 dark:text-gray-100 min-w-[20px] text-center ${
                                         isQtyChanged ? 'cart-qty-pop' : ''
                                       }`}
                                     >
@@ -1284,9 +1284,9 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                       <button
                                         onClick={() => handleGroupIncrement(group)}
                                         aria-label={t('cart.increaseQty', 'Increase quantity')}
-                                        className="p-2 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-r-lg transition-all active:scale-90"
+                                        className="px-1.5 py-1 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-r-md transition-all active:scale-90"
                                       >
-                                        <Plus size={12} />
+                                        <Plus size={11} />
                                       </button>
                                     </Tooltip>
                                   </div>
@@ -1295,14 +1295,14 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                     @ {formatCurrency(item.unitPrice)}
                                   </span>
 
-                                  <div className="ml-auto flex items-center gap-1">
+                                  <div className="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                                     {currentOrderId && onTransferOrder && item.orderItemId && (
                                       <Tooltip text={t('cart.transferItem', 'Transfer item')} position="top" delay={false}>
                                         <button
                                           type="button"
                                           onClick={() => onTransferOrder(item.orderItemId)}
                                           aria-label={t('cart.transferItem', 'Transfer item')}
-                                          className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-all opacity-75 group-hover:opacity-100"
+                                          className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
                                         >
                                           <ArrowRightLeft size={12} />
                                         </button>
@@ -1313,7 +1313,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                         type="button"
                                         onClick={() => handleOpenNotes(group.indices, getName(item.menuItem), item.variation?.name, item.notes)}
                                         aria-label={item.notes ? t('cart.editNote', 'Edit cooking note') : t('cart.addNote', 'Add cooking note')}
-                                        className={`p-1.5 rounded-lg transition-all opacity-75 group-hover:opacity-100 ${
+                                        className={`p-1.5 rounded-lg transition-colors ${
                                           item.notes
                                             ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50'
                                             : 'text-gray-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40'
@@ -1326,7 +1326,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                       <button
                                         onClick={() => handleGroupRemove(group)}
                                         aria-label={group.isSynced ? t('cart.voidItem', 'Cancel item') : t('cart.removeItem', 'Remove item')}
-                                        className="p-1.5 text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg transition-colors opacity-75 group-hover:opacity-100"
+                                        className="p-1.5 text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg transition-colors"
                                       >
                                         <X size={13} />
                                       </button>
@@ -1429,7 +1429,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                       ) : null}
 
                       <div className="flex items-center gap-1.5 mt-1">
-                        <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900">
+                        <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-md bg-white dark:bg-gray-900">
                           <button
                             onClick={() => {
                               const now = Date.now();
@@ -1457,13 +1457,13 @@ const CartPanel: React.FC<CartPanelProps> = ({
                               incrementQuantity(targetIdx, -1);
                             }}
                             aria-label={t('cart.decreaseQty', 'Decrease quantity')}
-                            className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-l-lg transition-all active:scale-90"
+                            className="px-1.5 py-1 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-l-md transition-all active:scale-90"
                           >
-                            <Minus size={12} />
+                            <Minus size={11} />
                           </button>
                           <span
                             key={isQtyChanged ? `${flatRowKey}-q-${totalQty}` : undefined}
-                            className={`px-2 text-xs font-semibold text-gray-900 min-w-[24px] text-center ${
+                            className={`px-1.5 text-[11px] font-semibold text-gray-900 dark:text-gray-100 min-w-[20px] text-center ${
                               isQtyChanged ? 'cart-qty-pop' : ''
                             }`}
                           >
@@ -1490,9 +1490,9 @@ const CartPanel: React.FC<CartPanelProps> = ({
                               incrementQuantity(targetIdx, 1);
                             }}
                             aria-label={t('cart.increaseQty', 'Increase quantity')}
-                            className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-r-lg transition-all active:scale-90"
+                            className="px-1.5 py-1 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-r-md transition-all active:scale-90"
                           >
-                            <Plus size={12} />
+                            <Plus size={11} />
                           </button>
                         </div>
 
@@ -1505,7 +1505,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                           </span>
                         )}
 
-                        <div className="ml-auto flex items-center gap-1">
+                        <div className="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           {currentOrderId && onTransferOrder && (
                             <Tooltip text={t('cart.transferItem', 'Transfer item')} position="top" delay={false}>
                               <button
@@ -1515,7 +1515,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                   onTransferOrder(targetItemId);
                                 }}
                                 aria-label={t('cart.transferItem', 'Transfer item')}
-                                className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-all opacity-75 group-hover:opacity-100"
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
                               >
                                 <ArrowRightLeft size={12} />
                               </button>
@@ -1526,10 +1526,10 @@ const CartPanel: React.FC<CartPanelProps> = ({
                               type="button"
                               onClick={() => handleOpenNotes(group.indices, getName(item.menuItem), item.variation?.name, item.notes)}
                               aria-label={item.notes ? t('cart.editNote', 'Edit cooking note') : t('cart.addNote', 'Add cooking note')}
-                              className={`p-1.5 rounded-lg transition-all opacity-75 group-hover:opacity-100 ${
+                              className={`p-1.5 rounded-lg transition-colors ${
                                 item.notes
-                                  ? 'text-amber-600 bg-amber-50 hover:bg-amber-100'
-                                  : 'text-gray-400 hover:text-amber-600 hover:bg-amber-50'
+                                  ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                                  : 'text-gray-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40'
                               }`}
                             >
                               <StickyNote size={13} />
@@ -1553,7 +1553,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
                                 }
                               }}
                               aria-label={t('cart.removeItem')}
-                              className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg transition-colors opacity-75 group-hover:opacity-100"
+                              className="p-1.5 text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg transition-colors"
                             >
                               <X size={13} />
                             </button>

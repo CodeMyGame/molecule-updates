@@ -87,6 +87,11 @@ import { setStoredTaxConfigForRegion } from '../lib/taxConfigByRegion';
 import { WHATSAPP_FEATURE_ENABLED } from '../../shared/featureFlags';
 import PrinterSettings from '../components/settings/PrinterSettings';
 import { useUIStore } from '../stores/ui.store';
+import {
+  FESTIVAL_THEMES,
+  getNextUpcomingFestival,
+  resolveActiveFestival,
+} from '../lib/festivalThemes';
 import { useDaySessionStore } from '../stores/daySession.store';
 import {
   DELETE_ORDER_PASSWORD_KEY,
@@ -203,6 +208,10 @@ const Settings: React.FC = () => {
   const setTheme = useUIStore((s) => s.setTheme);
   const reducedMotion = useUIStore((s) => s.reducedMotion);
   const setReducedMotion = useUIStore((s) => s.setReducedMotion);
+  const festivalThemeEnabled = useUIStore((s) => s.festivalThemeEnabled);
+  const setFestivalThemeEnabled = useUIStore((s) => s.setFestivalThemeEnabled);
+  const festivalThemePreview = useUIStore((s) => s.festivalThemePreview);
+  const setFestivalThemePreview = useUIStore((s) => s.setFestivalThemePreview);
   const [activeSection, setActiveSection] = useState<SettingsSection>('restaurant');
   const location = useLocation();
   useEffect(() => {
@@ -3491,6 +3500,13 @@ const Settings: React.FC = () => {
   };
 
   const renderAppearance = () => {
+    const activeFestivalMatch = resolveActiveFestival({
+      enabled: festivalThemeEnabled,
+      previewId: null,
+      countryId,
+    });
+    const nextFestival = getNextUpcomingFestival({ countryId });
+
     return (
       <div className="space-y-6">
         <div>
@@ -3636,6 +3652,91 @@ const Settings: React.FC = () => {
                 </p>
               </div>
             </button>
+          </div>
+        </div>
+
+        {/* Festival Sidebar Themes */}
+        <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
+          <div className="flex items-start justify-between gap-4 mb-3">
+            <div>
+              <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
+                <Sparkles size={15} className="text-amber-500" />
+                {t('settings.festivalThemesTitle', 'Festival Navigation Bar Themes')}
+              </h4>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                {t(
+                  'settings.festivalThemesDesc',
+                  'Automatically styles the left navigation bar with festive colors, a top crest dome, and gentle particle animation starting 5 days before each festival.'
+                )}
+              </p>
+              {nextFestival && (
+                <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400 mt-1">
+                  {activeFestivalMatch
+                    ? `Currently active by calendar: ${activeFestivalMatch.festival.emoji} ${activeFestivalMatch.festival.name} (${
+                        activeFestivalMatch.daysUntil === 0
+                          ? 'Today'
+                          : `in ${activeFestivalMatch.daysUntil} day${activeFestivalMatch.daysUntil === 1 ? '' : 's'}`
+                      })`
+                    : `Next scheduled: ${nextFestival.festival.emoji} ${nextFestival.festival.name} on ${nextFestival.targetDate} (activates ${nextFestival.startDate})`}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={festivalThemeEnabled}
+              onClick={() => setFestivalThemeEnabled(!festivalThemeEnabled)}
+              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-200 transition-colors"
+            >
+              {festivalThemeEnabled ? (
+                <>
+                  <ToggleRight size={18} className="text-blue-600 dark:text-blue-400" />
+                  <span>{t('common.enabled', 'Auto Enabled')}</span>
+                </>
+              ) : (
+                <>
+                  <ToggleLeft size={18} className="text-gray-400" />
+                  <span>{t('common.disabled', 'Disabled')}</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="mt-3">
+            <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-2">
+              {t('settings.festivalPreviewLabel', 'Live preview on left navigation bar (leave on Calendar Auto for automatic 5-day switching):')}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFestivalThemePreview(null)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                  festivalThemePreview === null
+                    ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
+                    : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600'
+                }`}
+              >
+                Calendar Auto
+              </button>
+              {FESTIVAL_THEMES.map((fest) => {
+                const isSelected = festivalThemePreview === fest.id;
+                return (
+                  <button
+                    key={fest.id}
+                    type="button"
+                    onClick={() => setFestivalThemePreview(isSelected ? null : fest.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all flex items-center gap-1 ${
+                      isSelected
+                        ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 ring-1 ring-blue-500'
+                        : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600'
+                    }`}
+                  >
+                    <span>{fest.emoji}</span>
+                    <span>{fest.name}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
