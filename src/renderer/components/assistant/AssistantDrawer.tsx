@@ -490,22 +490,12 @@ const AssistantDrawer: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const userScrolledUpRef = useRef(false);
-  const scrollRafRef = useRef<number | null>(null);
 
   const scheduleScrollToBottom = React.useCallback(() => {
-    if (userScrolledUpRef.current || scrollRafRef.current !== null) return;
-    scrollRafRef.current = window.requestAnimationFrame(() => {
-      scrollRafRef.current = null;
-      if (scrollRef.current && !userScrolledUpRef.current) {
-        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (scrollRafRef.current !== null) window.cancelAnimationFrame(scrollRafRef.current);
-    };
+    const el = scrollRef.current;
+    if (el && !userScrolledUpRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, []);
 
   useEffect(() => {
@@ -784,10 +774,23 @@ const AssistantDrawer: React.FC = () => {
       ) : (
         <div
           ref={scrollRef}
+          onWheel={(e) => {
+            if (e.deltaY < 0) {
+              userScrolledUpRef.current = true;
+            }
+          }}
+          onTouchMove={() => {
+            const el = scrollRef.current;
+            if (!el) return;
+            const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+            if (!nearBottom) userScrolledUpRef.current = true;
+          }}
           onScroll={(e) => {
             const el = e.currentTarget;
-            const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-            userScrolledUpRef.current = !nearBottom;
+            const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+            if (nearBottom) {
+              userScrolledUpRef.current = false;
+            }
           }}
           className="flex-1 overflow-y-auto p-3 space-y-3 bg-gray-50 dark:bg-slate-950"
         >
