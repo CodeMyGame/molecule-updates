@@ -544,17 +544,22 @@ select:focus-visible,
     box-shadow: none !important;
   }
 
-  /* Sleek, soft floating capsule (avoids expensive universal *:hover scans) */
+  /* Sleek, soft floating capsule */
   ::-webkit-scrollbar-thumb {
-    background-color: rgba(148, 163, 184, 0.35);
+    background-color: transparent;
     border-radius: 9999px !important;
     min-height: 28px;
     min-width: 28px;
     transition: background-color 0.2s ease-in-out;
   }
 
-  .dark ::-webkit-scrollbar-thumb {
-    background-color: rgba(156, 163, 175, 0.32);
+  /* Soft appearance on container hover */
+  *:hover::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.4);
+  }
+
+  .dark *:hover::-webkit-scrollbar-thumb {
+    background-color: rgba(156, 163, 175, 0.4);
   }
 
   /* Direct hover or active drag */

@@ -600,8 +600,7 @@ const Billing: React.FC = () => {
 
   const handleCartItemRemoved = useCallback(() => {
     refreshTables();
-    refetchMenu();
-  }, [refreshTables, refetchMenu]);
+  }, [refreshTables]);
 
   // Derive table-card totals directly from activeOrders so they update on every
   // 5s poll. (Previously this fetched per-table over IPC only when `tables`
@@ -1394,11 +1393,10 @@ const Billing: React.FC = () => {
       await holdOrder();
       toast.success(t('toast.orderHeld'));
       refreshTables();
-      refetchMenu();
     } catch {
       toast.error(t('toast.holdOrderFailed'));
     }
-  }, [holdOrder, refreshTables, refetchMenu, t]);
+  }, [holdOrder, refreshTables, t]);
 
   const handleKot = useCallback(async () => {
     try {
@@ -1406,11 +1404,10 @@ const Billing: React.FC = () => {
       toast.success(t('toast.kotSent'));
       await fetchActiveOrders();
       refreshTables();
-      refetchMenu();
     } catch (err: any) {
       toast.error(err?.message ?? t('toast.kotSendFailed'));
     }
-  }, [printKot, fetchActiveOrders, refreshTables, refetchMenu, t]);
+  }, [printKot, fetchActiveOrders, refreshTables, t]);
 
   const handlePrintKot = useCallback(async () => {
     try {
@@ -1418,18 +1415,16 @@ const Billing: React.FC = () => {
       toast.success(t('toast.kotPrintedAndSent'));
       await fetchActiveOrders();
       refreshTables();
-      refetchMenu();
     } catch (err: any) {
       if ((err as any).isPrintWarning) {
         toast(t('toast.kotSentPrinterWarn'), { icon: '⚠️' });
         await fetchActiveOrders();
         refreshTables();
-        refetchMenu();
       } else {
         toast.error(err?.message ?? t('toast.kotSendFailed'));
       }
     }
-  }, [printKot, fetchActiveOrders, refreshTables, refetchMenu, t]);
+  }, [printKot, fetchActiveOrders, refreshTables, t]);
 
   // Keyboard shortcuts (placed after handler declarations to avoid TDZ errors)
   useEffect(() => {
@@ -1580,7 +1575,6 @@ const Billing: React.FC = () => {
         setShowCancelOrderModal(false);
         setOrderToCancelId(null);
         refreshTables();
-        refetchMenu();
       } catch {
         toast.error(t('toast.cancelOrderFailed'));
       }
@@ -1625,7 +1619,6 @@ const Billing: React.FC = () => {
         setShowPayment(false);
         toast.success(t('toast.paymentCompleted'));
         refreshTables();
-        refetchMenu();
 
         // Store coin info for bill preview
         const earned = paymentResult?.coinsEarned ?? 0;
