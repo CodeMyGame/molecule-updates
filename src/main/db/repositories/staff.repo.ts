@@ -33,8 +33,25 @@ export function getById(id: number): Staff | undefined {
   return row ? mapStaffWithRole(row) : undefined;
 }
 
+function validateStaffPin(pin: string, excludeStaffId?: number): void {
+  if (!/^\d+$/.test(pin)) {
+    throw new Error('PIN must contain only numbers.');
+  }
+  const db = getDb();
+  const rows = excludeStaffId !== undefined
+    ? (db.prepare('SELECT id, pin_hash FROM staff WHERE is_active = 1 AND id != ?').all(excludeStaffId) as { id: number; pin_hash: string }[])
+    : (db.prepare('SELECT id, pin_hash FROM staff WHERE is_active = 1').all() as { id: number; pin_hash: string }[]);
+
+  for (const row of rows) {
+    if (bcrypt.compareSync(pin, row.pin_hash)) {
+      throw new Error('This PIN is already in use by another staff member.');
+    }
+  }
+}
+
 export function create(data: CreateStaffDTO): Staff {
   clearPinCache();
+  validateStaffPin(data.pin);
   const db = getDb();
   const pinHash = bcrypt.hashSync(data.pin, 10);
 
@@ -64,6 +81,7 @@ export function update(id: number, data: Partial<CreateStaffDTO>): Staff | undef
   if (data.phone !== undefined) { fields.push('phone = ?'); values.push(data.phone); }
   if (data.email !== undefined) { fields.push('email = ?'); values.push(data.email); }
   if (data.pin !== undefined) {
+    validateStaffPin(data.pin, id);
     fields.push('pin_hash = ?');
     values.push(bcrypt.hashSync(data.pin, 10));
   }

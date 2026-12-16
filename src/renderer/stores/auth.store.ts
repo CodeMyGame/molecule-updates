@@ -8,6 +8,7 @@ interface Staff {
   phone?: string;
   email?: string;
   roleId: number;
+  permissions: string[];
 }
 
 interface AuthState {
@@ -29,6 +30,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true });
     try {
       const user: any = await ipc(window.electronAPI.staff.login(pin));
+      const rawPerms = user.role?.permissions;
+      let permissions: string[] = [];
+      if (Array.isArray(rawPerms)) {
+        permissions = rawPerms;
+      } else if (typeof rawPerms === 'string') {
+        try {
+          const parsed = JSON.parse(rawPerms);
+          if (Array.isArray(parsed)) permissions = parsed;
+        } catch {
+          permissions = [];
+        }
+      }
       const staff: Staff = {
         id: user.id,
         name: user.name,
@@ -36,6 +49,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         email: user.email,
         roleId: user.roleId,
         role: user.role?.name ?? '',
+        permissions,
       };
       set({
         currentUser: staff,

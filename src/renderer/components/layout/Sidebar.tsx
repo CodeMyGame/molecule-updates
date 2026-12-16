@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../stores/auth.store';
+import { canAccessRoute } from '../../lib/permissions';
 import { useBillingStore } from '../../stores/billing.store';
 import { useDaySessionStore } from '../../stores/daySession.store';
 import { useUIStore } from '../../stores/ui.store';
@@ -284,7 +285,12 @@ const Sidebar: React.FC = () => {
             }}
           />
         )}
-        {NAV_GROUPS.map((group, groupIdx) => (
+        {NAV_GROUPS.map((group) => ({
+          ...group,
+          items: group.items.filter((item) => canAccessRoute(currentUser, item.path)),
+        }))
+          .filter((group) => group.items.length > 0)
+          .map((group, groupIdx) => (
           <div key={group.groupKey} className="mb-1.5">
             {!sidebarCollapsed && (
               <div className="px-2.5 pt-1.5 pb-0.5 text-[9px] font-semibold text-gray-400 uppercase tracking-wider truncate whitespace-nowrap sidebar-label-enter">

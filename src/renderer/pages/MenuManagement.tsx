@@ -374,7 +374,7 @@ const MenuManagement: React.FC = () => {
   const handleDeleteCategory = async (cat: MenuCategory) => {
     const catItems = items.filter((i) => i.categoryId === cat.id);
     if (catItems.length > 0) {
-      alert(t('menuMgmt.cannotDeleteCategory', { name: cat.name, count: catItems.length }));
+      toast.error(t('menuMgmt.cannotDeleteCategory', { name: cat.name, count: catItems.length }));
       return;
     }
     try {

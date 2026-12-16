@@ -11,6 +11,7 @@ import { useTourStore } from '../../stores/tour.store';
 import { useWhatsNewStore } from '../../stores/whatsNew.store';
 import { useAssistantStore } from '../../stores/assistant.store';
 import { ipc } from '../../lib/ipc';
+import { canAccessRoute, getDefaultRouteForUser } from '../../lib/permissions';
 
 const AssistantDrawer = lazy(() => import('../assistant/AssistantDrawer'));
 const QuickTourModal = lazy(() => import('../tour/QuickTourModal'));
@@ -33,6 +34,7 @@ const SIDEBAR_ROUTE_ORDER: Record<string, number> = {
 
 const ProtectedRoute: React.FC = () => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const currentUser = useAuthStore((s) => s.currentUser);
   const openTour = useTourStore((s) => s.openTour);
   const isTourOpen = useTourStore((s) => s.isOpen);
   const isWhatsNewOpen = useWhatsNewStore((s) => s.isOpen);
@@ -122,6 +124,11 @@ const ProtectedRoute: React.FC = () => {
   // Not logged in
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
+  }
+
+  // Role-based route guard
+  if (!canAccessRoute(currentUser, location.pathname)) {
+    return <Navigate to={getDefaultRouteForUser(currentUser)} replace />;
   }
 
   return (

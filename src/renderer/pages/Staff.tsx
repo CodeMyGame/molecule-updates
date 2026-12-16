@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import toast from 'react-hot-toast';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -186,8 +187,10 @@ const StaffPage: React.FC = () => {
         await createStaff(createData);
         setShowAddModal(false);
       }
-    } catch {
-      // Error set in hook
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to save staff';
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -239,8 +242,10 @@ const StaffPage: React.FC = () => {
     try {
       await updateRole(selectedRole.id, { permissions: editPermissions });
       setSelectedRole(null);
-    } catch {
-      // Error set in hook
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to save staff';
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -330,7 +335,8 @@ const StaffPage: React.FC = () => {
           <input
             type="password"
             value={formData.pin}
-            onChange={(e) => setFormData({ ...formData, pin: e.target.value })}
+            inputMode="numeric"
+            onChange={(e) => setFormData({ ...formData, pin: e.target.value.replace(/\D/g, '') })}
             className="w-full px-2.5 py-1.5 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none"
             placeholder={t('staff.pinPlaceholder')}
             maxLength={6}
@@ -689,7 +695,7 @@ const StaffPage: React.FC = () => {
               ))}
             </div>
           </div>
-        ) : error ? (
+        ) : error && staff.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-red-500">
             <AlertCircle size={24} className="mb-2" />
             <p className="text-xs">{error}</p>
