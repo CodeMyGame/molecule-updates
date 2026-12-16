@@ -2,6 +2,32 @@ import i18n from './i18n';
 import { currencySymbolForLanguage } from './currencyLocale';
 import { compareTables, type SortableTable } from '../../shared/tableSort';
 
+const CURRENCY_FMT_IN = new Intl.NumberFormat('en-IN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const DATE_FMT_IN = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+const TIME_FMT_IN = new Intl.DateTimeFormat('en-IN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: true,
+});
+
+const DATETIME_FMT_IN = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: true,
+});
+
 /**
  * Formats an amount in paise using the currency symbol for the active UI language.
  * Amounts are still INR; only the glyph changes (e.g. $ / € / ₹).
@@ -9,11 +35,7 @@ import { compareTables, type SortableTable } from '../../shared/tableSort';
 export function formatCurrency(paise: number): string {
   const symbol = currencySymbolForLanguage(i18n.language ?? 'en');
   if (paise == null || isNaN(paise)) return `${symbol}0.00`;
-  const rupees = paise / 100;
-  return `${symbol}${rupees.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return `${symbol}${CURRENCY_FMT_IN.format(paise / 100)}`;
 }
 
 /**
@@ -22,12 +44,7 @@ export function formatCurrency(paise: number): string {
  */
 export function formatDate(dateStr: string): string {
   const normalized = dateStr.includes('T') || dateStr.includes('Z') ? dateStr : dateStr.replace(' ', 'T') + 'Z';
-  const date = new Date(normalized);
-  return date.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return DATE_FMT_IN.format(new Date(normalized));
 }
 
 /**
@@ -35,12 +52,7 @@ export function formatDate(dateStr: string): string {
  * Example: "2026-03-20T10:30:00" -> "10:30 AM"
  */
 export function formatTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  return date.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
+  return TIME_FMT_IN.format(new Date(dateStr));
 }
 
 /**
@@ -50,15 +62,7 @@ export function formatTime(dateStr: string): string {
 export function formatDateTime(dateStr: string): string {
   // SQLite datetime('now') stores UTC without Z suffix — add it so JS parses as UTC
   const normalized = dateStr.includes('T') || dateStr.includes('Z') ? dateStr : dateStr.replace(' ', 'T') + 'Z';
-  const date = new Date(normalized);
-  return date.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
+  return DATETIME_FMT_IN.format(new Date(normalized));
 }
 
 /**

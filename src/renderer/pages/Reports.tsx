@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -275,6 +275,50 @@ const Reports: React.FC = () => {
   const [busyHoursView, setBusyHoursView] = useState<'day' | 'week' | 'month' | 'year'>('day');
   const [voidFilterReason, setVoidFilterReason] = useState('');
   const [voidSearch, setVoidSearch] = useState('');
+  const [debouncedVoidSearch, setDebouncedVoidSearch] = useState('');
+
+  useEffect(() => {
+    if (!voidSearch) {
+      setDebouncedVoidSearch('');
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedVoidSearch(voidSearch), 150);
+    return () => window.clearTimeout(timer);
+  }, [voidSearch]);
+
+  const sortedOrderHistory = useMemo(() => {
+    return orderSortKey
+      ? [...orderHistory].sort((a, b) => {
+          let av = a[orderSortKey] ?? '';
+          let bv = b[orderSortKey] ?? '';
+          if (orderSortKey === 'updatedAt') {
+            av = a.updatedAt || a.createdAt || '';
+            bv = b.updatedAt || b.createdAt || '';
+          }
+          const cmp = typeof av === 'string' ? av.localeCompare(bv) : av < bv ? -1 : av > bv ? 1 : 0;
+          return orderSortDir === 'asc' ? cmp : -cmp;
+        })
+      : [...orderHistory].sort((a, b) => {
+          if (orderDateBasis === 'updated_at') {
+            const av = a.updatedAt || a.createdAt || '';
+            const bv = b.updatedAt || b.createdAt || '';
+            return bv.localeCompare(av);
+          } else {
+            const av = a.createdAt || '';
+            const bv = b.createdAt || '';
+            return bv.localeCompare(av);
+          }
+        });
+  }, [orderHistory, orderSortKey, orderSortDir, orderDateBasis]);
+
+  const weekdayFormatter = useMemo(
+    () => new Intl.DateTimeFormat(i18n.language, { weekday: 'short' }),
+    [i18n.language]
+  );
+  const monthFormatter = useMemo(
+    () => new Intl.DateTimeFormat(i18n.language, { month: 'short' }),
+    [i18n.language]
+  );
 
   const toggleOrderExpand = async (orderId: number) => {
     if (expandedOrderId === orderId) {
@@ -1128,28 +1172,7 @@ const Reports: React.FC = () => {
       );
     }
 
-    const sorted = orderSortKey
-      ? [...orderHistory].sort((a, b) => {
-          let av = a[orderSortKey] ?? '';
-          let bv = b[orderSortKey] ?? '';
-          if (orderSortKey === 'updatedAt') {
-            av = a.updatedAt || a.createdAt || '';
-            bv = b.updatedAt || b.createdAt || '';
-          }
-          const cmp = typeof av === 'string' ? av.localeCompare(bv) : av < bv ? -1 : av > bv ? 1 : 0;
-          return orderSortDir === 'asc' ? cmp : -cmp;
-        })
-      : [...orderHistory].sort((a, b) => {
-          if (orderDateBasis === 'updated_at') {
-            const av = a.updatedAt || a.createdAt || '';
-            const bv = b.updatedAt || b.createdAt || '';
-            return bv.localeCompare(av);
-          } else {
-            const av = a.createdAt || '';
-            const bv = b.createdAt || '';
-            return bv.localeCompare(av);
-          }
-        });
+    const sorted = sortedOrderHistory;
 
     const handleOrderSort = (key: string) => {
       setOrderHistoryPage(1);
@@ -1862,8 +1885,8 @@ const Reports: React.FC = () => {
       return `${hr} ${ampm}`;
     };
     // Jan 1, 2023 was a Sunday, so adding the weekday index yields the right day name.
-    const weekdayLabel = (w: number) => new Intl.DateTimeFormat(i18n.language, { weekday: 'short' }).format(new Date(2023, 0, 1 + w));
-    const monthLabel = (m: number) => new Intl.DateTimeFormat(i18n.language, { month: 'short' }).format(new Date(2023, m - 1, 1));
+    const weekdayLabel = (w: number) => weekdayFormatter.format(new Date(2023, 0, 1 + w));
+    const monthLabel = (m: number) => monthFormatter.format(new Date(2023, m - 1, 1));
     const labelFor = (bucket: number) => {
       switch (busyHoursView) {
         case 'day': return formatHour(bucket);
@@ -2024,8 +2047,8 @@ const Reports: React.FC = () => {
 
     const filteredItems = items.filter((item) => {
       if (voidFilterReason && item.reason !== voidFilterReason) return false;
-      if (voidSearch.trim()) {
-        const q = voidSearch.toLowerCase();
+      if (debouncedVoidSearch.trim()) {
+        const q = debouncedVoidSearch.toLowerCase();
         const matchName = item.itemName.toLowerCase().includes(q);
         const matchOrder = item.orderNumber.toLowerCase().includes(q);
         const matchTable = item.tableName.toLowerCase().includes(q);

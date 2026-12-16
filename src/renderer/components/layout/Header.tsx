@@ -37,17 +37,50 @@ import Modal from '../common/Modal';
 import Button from '../common/Button';
 import Tooltip from '../common/Tooltip';
 
+const HEADER_DATE_FMT = new Intl.DateTimeFormat('en-IN', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+const HEADER_TIME_FMT = new Intl.DateTimeFormat('en-IN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: true,
+});
+
+const YESTERDAY_LABEL_FMT = new Intl.DateTimeFormat('en-IN', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+
+const HeaderClock: React.FC = () => {
+  const now = useSharedTicker();
+  const formattedDate = HEADER_DATE_FMT.format(now);
+  const formattedTime = HEADER_TIME_FMT.format(now);
+  return (
+    <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-300 leading-none">
+      <Clock size={12} className="text-gray-400 dark:text-gray-500" />
+      <span>{formattedDate}</span>
+      <span className="font-mono font-medium text-gray-800 dark:text-gray-100">{formattedTime}</span>
+    </div>
+  );
+};
+
 const Header: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentUser, logout } = useAuthStore();
+  const logout = useAuthStore((s) => s.logout);
   const clearCart = useBillingStore((s) => s.clearCart);
   const cartLength = useBillingStore((s) => s.cart.length);
   const syncedItemCount = useBillingStore((s) => s.syncedItemCount);
   const isDayOpen = useDaySessionStore((s) => s.isDayOpen);
   const fetchDaySession = useDaySessionStore((s) => s.fetch);
-  const { restaurant, fetchRestaurant } = useSettings();
+  const { restaurant } = useSettings();
   const openTour = useTourStore((s) => s.openTour);
   const openWhatsNew = useWhatsNewStore((s) => s.openWhatsNew);
   const hasUnseenUpdate = useWhatsNewStore((s) => s.hasUnseenUpdate);
@@ -62,10 +95,7 @@ const Header: React.FC = () => {
       setTheme('light');
     }
   };
-  useEffect(() => { void fetchRestaurant(); }, [fetchRestaurant]);
   const restaurantName = restaurant?.name?.trim() || t('header.appName');
-  const now = useSharedTicker();
-  const currentTime = useMemo(() => new Date(now), [now]);
   const [shiftReport, setShiftReport] = useState<any>(null);
   const [showShiftReport, setShowShiftReport] = useState(false);
 
@@ -115,11 +145,7 @@ const Header: React.FC = () => {
     yesterday.setDate(yesterday.getDate() - 1);
     const yesterdayStr = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
 
-    const yesterdayLabel = yesterday.toLocaleDateString('en-IN', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-    });
+    const yesterdayLabel = YESTERDAY_LABEL_FMT.format(yesterday);
 
     return { todayStr, yesterdayStr, yesterdayLabel };
   };
@@ -220,21 +246,11 @@ const Header: React.FC = () => {
     return routes[location.pathname] ?? t('header.appName');
   }, [location.pathname, t]);
 
-  const formattedDate = currentTime.toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-
-  const formattedTime = currentTime.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true,
-  });
-
-  const { yesterdayLabel } = getFormattedDates();
+  const yesterdayLabel = useMemo(() => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    return YESTERDAY_LABEL_FMT.format(yesterday);
+  }, []);
   const hasAlerts = updateState !== 'idle' || lowStockCount > 0;
 
   return (
@@ -260,13 +276,7 @@ const Header: React.FC = () => {
           style={{ scrollbarWidth: 'thin' }}
         />
         <div className={`flex items-center justify-center gap-3 ${slotHasContent ? 'shrink-0' : 'mx-auto'}`}>
-          {!slotHasContent && (
-            <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-300 leading-none">
-              <Clock size={12} className="text-gray-400 dark:text-gray-500" />
-              <span>{formattedDate}</span>
-              <span className="font-mono font-medium text-gray-800 dark:text-gray-100">{formattedTime}</span>
-            </div>
-          )}
+          {!slotHasContent && <HeaderClock />}
           <div className="flex items-center gap-1.5 leading-none px-2 py-0.5 rounded-full bg-gray-50 dark:bg-gray-700/50 border border-gray-200/60 dark:border-gray-600/60 shrink-0">
             <div className={`w-1.5 h-1.5 rounded-full ${isDayOpen ? 'bg-emerald-500' : 'bg-red-400'}`} />
             <span className={`text-[10px] font-semibold tracking-wide ${isDayOpen ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-400'}`}>
@@ -379,7 +389,7 @@ const Header: React.FC = () => {
             <>
               {/* Backdrop to close menu on outside click */}
               <div
-                className="fixed inset-0 z-[99998] cursor-default bg-black/20 backdrop-blur-[0.5px]"
+                className="fixed inset-0 z-[99998] cursor-default bg-black/25"
                 onClick={() => setShowBellMenu(false)}
               />
 

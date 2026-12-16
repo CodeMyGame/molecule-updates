@@ -412,87 +412,98 @@ const CartPanel: React.FC<CartPanelProps> = ({
     totalAmount: number;
   };
 
-  const batches: KotBatch[] = [];
-  const batchMap = new Map<string, KotBatch>();
-  let sentCounter = 1;
-  const kotIndexMap = new Map<string, number>();
+  const sortedBatches = useMemo<KotBatch[]>(() => {
+    const kotMetaByNumber = new Map<string, any>();
+    for (const k of kots) {
+      if (k.kotNumber) kotMetaByNumber.set(k.kotNumber, k);
+    }
 
-  for (let i = 0; i < cart.length; i++) {
-    const item = cart[i];
-    const isItemSynced = i < syncedItemCount;
-    const hasKotNum = !!item.kotNumber;
-    const isPending = !hasKotNum && !isItemSynced;
+    const batches: KotBatch[] = [];
+    const batchMap = new Map<string, KotBatch>();
+    const groupMaps = new Map<string, Map<string, CartGroup>>();
+    let sentCounter = 1;
+    const kotIndexMap = new Map<string, number>();
 
-    const batchKey = hasKotNum
-      ? `kot:${item.kotNumber}`
-      : isItemSynced
-      ? 'kot:synced'
-      : 'pending';
+    for (let i = 0; i < cart.length; i++) {
+      const item = cart[i];
+      const isItemSynced = i < syncedItemCount;
+      const hasKotNum = !!item.kotNumber;
+      const isPending = !hasKotNum && !isItemSynced;
 
-    let batch = batchMap.get(batchKey);
-    if (!batch) {
-      const kotMeta = item.kotNumber ? kots.find((k) => k.kotNumber === item.kotNumber) : undefined;
-      let kotIdx: number | undefined = undefined;
-      if (!isPending) {
-        if (item.kotNumber && !kotIndexMap.has(item.kotNumber)) {
-          kotIndexMap.set(item.kotNumber, sentCounter++);
+      const batchKey = hasKotNum
+        ? `kot:${item.kotNumber}`
+        : isItemSynced
+        ? 'kot:synced'
+        : 'pending';
+
+      let batch = batchMap.get(batchKey);
+      let gMap = groupMaps.get(batchKey);
+      if (!batch || !gMap) {
+        const kotMeta = item.kotNumber ? kotMetaByNumber.get(item.kotNumber) : undefined;
+        let kotIdx: number | undefined = undefined;
+        if (!isPending) {
+          if (item.kotNumber && !kotIndexMap.has(item.kotNumber)) {
+            kotIndexMap.set(item.kotNumber, sentCounter++);
+          }
+          kotIdx = item.kotNumber ? kotIndexMap.get(item.kotNumber) : sentCounter++;
         }
-        kotIdx = item.kotNumber ? kotIndexMap.get(item.kotNumber) : sentCounter++;
+
+        batch = {
+          id: batchKey,
+          kotNumber: item.kotNumber,
+          kotIndex: kotIdx,
+          isPending,
+          createdAt: kotMeta?.createdAt || kotMeta?.printedAt || item.createdAt,
+          status: kotMeta?.status || item.kotStatus || (isPending ? 'pending' : 'sent'),
+          station: kotMeta?.station,
+          groups: [],
+          totalQuantity: 0,
+          totalAmount: 0,
+        };
+        gMap = new Map<string, CartGroup>();
+        batchMap.set(batchKey, batch);
+        groupMaps.set(batchKey, gMap);
+        batches.push(batch);
       }
 
-      batch = {
-        id: batchKey,
-        kotNumber: item.kotNumber,
-        kotIndex: kotIdx,
-        isPending,
-        createdAt: kotMeta?.createdAt || kotMeta?.printedAt || item.createdAt,
-        status: kotMeta?.status || item.kotStatus || (isPending ? 'pending' : 'sent'),
-        station: kotMeta?.station,
-        groups: [],
-        totalQuantity: 0,
-        totalAmount: 0,
-      };
-      batchMap.set(batchKey, batch);
-      batches.push(batch);
+      const addonKey = item.addons.length > 0 ? [...item.addons.map((a) => a.id)].sort((a, b) => a - b).join(',') : '';
+      const noteKey = (item.notes ?? '').trim();
+      const variationKey = item.variation?.id ?? 'none';
+      const itemKey = !item.menuItem.id
+        ? `temp:${i}:${item.menuItem.name}:${item.unitPrice}`
+        : String(item.menuItem.id);
+      const sourceKey = item.sourceTableName ? `src:${item.sourceTableName}` : 'local';
+      const key = `${itemKey}|${variationKey}|${addonKey}|${noteKey}|${sourceKey}`;
+
+      const existingGroup = gMap.get(key);
+      if (existingGroup) {
+        existingGroup.indices.push(i);
+        existingGroup.totalQuantity += item.quantity;
+        existingGroup.totalAmount += item.total;
+      } else {
+        const nextGroup: CartGroup = {
+          key,
+          indices: [i],
+          representative: item,
+          totalQuantity: item.quantity,
+          totalAmount: item.total,
+          isSynced: isItemSynced || hasKotNum,
+        };
+        gMap.set(key, nextGroup);
+        batch.groups.push(nextGroup);
+      }
+
+      batch.totalQuantity += item.quantity;
+      batch.totalAmount += item.total;
     }
 
-    const addonKey = [...item.addons.map((a) => a.id)].sort((a, b) => a - b).join(',');
-    const noteKey = (item.notes ?? '').trim();
-    const variationKey = item.variation?.id ?? 'none';
-    const itemKey = !item.menuItem.id
-      ? `temp:${i}:${item.menuItem.name}:${item.unitPrice}`
-      : String(item.menuItem.id);
-    const sourceKey = item.sourceTableName ? `src:${item.sourceTableName}` : 'local';
-    const key = `${itemKey}|${variationKey}|${addonKey}|${noteKey}|${sourceKey}`;
+    return batches.sort((a, b) => {
+      if (a.isPending && !b.isPending) return -1;
+      if (!a.isPending && b.isPending) return 1;
+      return 0;
+    });
+  }, [cart, syncedItemCount, kots]);
 
-    const existingGroup = batch.groups.find((g) => g.key === key);
-    if (existingGroup) {
-      existingGroup.indices.push(i);
-      existingGroup.totalQuantity += item.quantity;
-      existingGroup.totalAmount += item.total;
-    } else {
-      batch.groups.push({
-        key,
-        indices: [i],
-        representative: item,
-        totalQuantity: item.quantity,
-        totalAmount: item.total,
-        isSynced: isItemSynced || hasKotNum,
-      });
-    }
-
-    batch.totalQuantity += item.quantity;
-    batch.totalAmount += item.total;
-  }
-
-  // Sort batches so that the 'New Items (Pending KOT)' section is always displayed at the top
-  const sortedBatches = [...batches].sort((a, b) => {
-    if (a.isPending && !b.isPending) return -1;
-    if (!a.isPending && b.isPending) return 1;
-    return 0;
-  });
-
-  // Collapsed groups used when showKotSeparators is false (OFF)
   type CollapsedGroup = {
     key: string;
     indices: number[];
@@ -501,49 +512,59 @@ const CartPanel: React.FC<CartPanelProps> = ({
     totalAmount: number;
     minSyncedQty: number;
   };
-  const collapsedGroups: CollapsedGroup[] = [];
-  for (let i = 0; i < cart.length; i++) {
-    const item = cart[i];
-    const addonKey = [...item.addons.map((a) => a.id)].sort((a, b) => a - b).join(',');
-    const noteKey = (item.notes ?? '').trim();
-    const variationKey = item.variation?.id ?? 'none';
-    const itemKey = !item.menuItem.id
-      ? `temp:${i}:${item.menuItem.name}:${item.unitPrice}`
-      : String(item.menuItem.id);
-    const sourceKey = item.sourceTableName ? `src:${item.sourceTableName}` : 'local';
-    const key = `${itemKey}|${variationKey}|${addonKey}|${noteKey}|${sourceKey}`;
-    const existing = collapsedGroups.find((g) => g.key === key);
-    const syncedQty = i < syncedItemCount ? (syncedQuantities[i] ?? 0) : 0;
-    if (existing) {
-      existing.indices.push(i);
-      existing.totalQuantity += item.quantity;
-      existing.totalAmount += item.total;
-      existing.minSyncedQty += syncedQty;
-    } else {
-      collapsedGroups.push({
-        key,
-        indices: [i],
-        representative: item,
-        totalQuantity: item.quantity,
-        totalAmount: item.total,
-        minSyncedQty: syncedQty,
-      });
+  const collapsedGroups = useMemo<CollapsedGroup[]>(() => {
+    const groups: CollapsedGroup[] = [];
+    const groupMap = new Map<string, CollapsedGroup>();
+    for (let i = 0; i < cart.length; i++) {
+      const item = cart[i];
+      const addonKey = item.addons.length > 0 ? [...item.addons.map((a) => a.id)].sort((a, b) => a - b).join(',') : '';
+      const noteKey = (item.notes ?? '').trim();
+      const variationKey = item.variation?.id ?? 'none';
+      const itemKey = !item.menuItem.id
+        ? `temp:${i}:${item.menuItem.name}:${item.unitPrice}`
+        : String(item.menuItem.id);
+      const sourceKey = item.sourceTableName ? `src:${item.sourceTableName}` : 'local';
+      const key = `${itemKey}|${variationKey}|${addonKey}|${noteKey}|${sourceKey}`;
+      const existing = groupMap.get(key);
+      const syncedQty = i < syncedItemCount ? (syncedQuantities[i] ?? 0) : 0;
+      if (existing) {
+        existing.indices.push(i);
+        existing.totalQuantity += item.quantity;
+        existing.totalAmount += item.total;
+        existing.minSyncedQty += syncedQty;
+      } else {
+        const nextGroup: CollapsedGroup = {
+          key,
+          indices: [i],
+          representative: item,
+          totalQuantity: item.quantity,
+          totalAmount: item.total,
+          minSyncedQty: syncedQty,
+        };
+        groupMap.set(key, nextGroup);
+        groups.push(nextGroup);
+      }
     }
-  }
+    return groups;
+  }, [cart, syncedItemCount, syncedQuantities]);
 
   const orderScopeKey = `${orderType}:${currentTableName ?? ''}:${currentOrderId ?? 'new'}`;
   const prevOrderScopeRef = useRef<string>(orderScopeKey);
   const prevQtyMapRef = useRef<Map<string, number>>(new Map());
   const prevGrandTotalRef = useRef<number>(grandTotal);
-  const totalItemsQty = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const totalItemsQty = useMemo(() => cart.reduce((sum, item) => sum + item.quantity, 0), [cart]);
   const prevItemCountRef = useRef<number>(totalItemsQty);
   const isSameScope = prevOrderScopeRef.current === orderScopeKey;
   const isGrandTotalChanged = isSameScope && prevGrandTotalRef.current !== grandTotal;
   const isItemCountChanged = isSameScope && prevItemCountRef.current !== totalItemsQty;
 
-  const activeCartRows = showKotSeparators
-    ? sortedBatches.flatMap((b) => b.groups.map((g) => ({ key: `${b.id}:${g.key}`, qty: g.totalQuantity })))
-    : collapsedGroups.map((g) => ({ key: `flat:${g.key}`, qty: g.totalQuantity }));
+  const activeCartRows = useMemo(
+    () =>
+      showKotSeparators
+        ? sortedBatches.flatMap((b) => b.groups.map((g) => ({ key: `${b.id}:${g.key}`, qty: g.totalQuantity })))
+        : collapsedGroups.map((g) => ({ key: `flat:${g.key}`, qty: g.totalQuantity })),
+    [showKotSeparators, sortedBatches, collapsedGroups]
+  );
 
   useEffect(() => {
     prevOrderScopeRef.current = orderScopeKey;
@@ -554,7 +575,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
       nextMap.set(row.key, row.qty);
     }
     prevQtyMapRef.current = nextMap;
-  });
+  }, [orderScopeKey, grandTotal, totalItemsQty, activeCartRows]);
 
   const handleOpenNotes = useCallback((indices: number[], itemName: string, variationName?: string, currentNotes?: string) => {
     setEditingItemNote({ indices, itemName, variationName });
@@ -824,13 +845,16 @@ const CartPanel: React.FC<CartPanelProps> = ({
               </p>
             </div>
           ) : (
-            <>
-              <div className="w-14 h-14 rounded-full bg-gray-100 flex items-center justify-center mb-3">
-                <ShoppingCart size={24} strokeWidth={1.5} />
+            <div className="flex flex-col items-center text-center max-w-[220px]">
+              <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-blue-500/20 dark:to-indigo-500/20 text-blue-600 dark:text-blue-400 border border-blue-200/80 dark:border-blue-500/30 flex items-center justify-center mb-3 shadow-xs">
+                <ShoppingCart size={26} strokeWidth={2} />
               </div>
-              <p className="text-xs font-medium text-gray-500">{t('cart.empty')}</p>
-              <p className="text-[10px] text-gray-400 mt-0.5 text-center">{t('cart.emptyDesc')}</p>
-            </>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-500/30 mb-2">
+                🛒 {t('cart.currentOrder')}
+              </span>
+              <p className="text-xs font-bold text-gray-800 dark:text-gray-100">{t('cart.empty')}</p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 leading-snug">{t('cart.emptyDesc')}</p>
+            </div>
           )}
 
           {currentOrderId && (
@@ -845,12 +869,14 @@ const CartPanel: React.FC<CartPanelProps> = ({
             </Button>
           )}
         </div>
-        <ParcelNameModal
-          isOpen={showParcelModal}
-          onClose={() => setShowParcelModal(false)}
-          currentName={parcelName}
-          onConfirm={handleConfirmParcelName}
-        />
+        {showParcelModal && (
+          <ParcelNameModal
+            isOpen={showParcelModal}
+            onClose={() => setShowParcelModal(false)}
+            currentName={parcelName}
+            onConfirm={handleConfirmParcelName}
+          />
+        )}
       </div>
     );
   }
@@ -1018,7 +1044,7 @@ const CartPanel: React.FC<CartPanelProps> = ({
 
             {/* Hover popover / tooltip listing transferred items */}
             {showTransferTooltip && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-gray-900/95 backdrop-blur-xs text-white p-3 rounded-xl shadow-2xl border border-gray-700 context-menu-enter">
+              <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-gray-900/95 text-white p-3 rounded-xl shadow-2xl border border-gray-700 context-menu-enter">
                 <div className="font-semibold text-amber-300 pb-1 mb-2 border-b border-gray-700/80 flex items-center justify-between text-[11px]">
                   <span className="flex items-center gap-1.5">
                     <ArrowRightLeft size={12} className="text-amber-400" />
@@ -1834,14 +1860,16 @@ const CartPanel: React.FC<CartPanelProps> = ({
       />
 
       {/* Parcel Name Tagging Modal */}
-      <ParcelNameModal
-        isOpen={showParcelModal}
-        onClose={() => setShowParcelModal(false)}
-        currentName={parcelName}
-        onConfirm={handleConfirmParcelName}
-      />
+      {showParcelModal && (
+        <ParcelNameModal
+          isOpen={showParcelModal}
+          onClose={() => setShowParcelModal(false)}
+          currentName={parcelName}
+          onConfirm={handleConfirmParcelName}
+        />
+      )}
     </div>
   );
 };
 
-export default CartPanel;
+export default React.memo(CartPanel);

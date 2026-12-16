@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -87,8 +87,14 @@ const Customers: React.FC = () => {
   const [pastOrders, setPastOrders] = useState<PastOrder[]>([]);
 
   // Loyalty overview
-  const totalPointsIssued = customers.reduce((sum, c) => sum + Math.max(0, c.loyaltyPoints), 0);
-  const totalSpentAll = customers.reduce((sum, c) => sum + c.totalSpent, 0);
+  const totalPointsIssued = useMemo(
+    () => customers.reduce((sum, c) => sum + Math.max(0, c.loyaltyPoints), 0),
+    [customers]
+  );
+  const totalSpentAll = useMemo(
+    () => customers.reduce((sum, c) => sum + c.totalSpent, 0),
+    [customers]
+  );
 
   useEffect(() => {
     if (selectedCustomer) {

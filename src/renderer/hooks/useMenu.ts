@@ -187,11 +187,13 @@ export function useMenu(): UseMenuReturn {
   const variationsCache = useRef<Map<number, Variation[]>>(new Map());
   const addonsCache = useRef<Map<number, AddonGroup[]>>(new Map());
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (clearCaches = true) => {
     setLoading(true);
     setError(null);
-    variationsCache.current.clear();
-    addonsCache.current.clear();
+    if (clearCaches) {
+      variationsCache.current.clear();
+      addonsCache.current.clear();
+    }
     try {
       const [cats, menuItems] = await Promise.all([
         ipc<MenuCategory[]>(window.electronAPI.menu.getCategories()),

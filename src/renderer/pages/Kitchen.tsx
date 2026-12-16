@@ -46,17 +46,13 @@ type StatusFilterKey = 'all' | 'pending' | 'preparing' | 'ready' | 'overdue';
 
 const KitchenDisplay: React.FC = () => {
   const { t } = useTranslation();
-  const {
-    activeKOTs,
-    completedKOTs,
-    selectedStation,
-    loading,
-    fetchKOTs,
-    updateKOTStatus,
-    setStation,
-    getFilteredKOTs,
-    getStationCounts,
-  } = useKOTStore();
+  const activeKOTs = useKOTStore((s) => s.activeKOTs);
+  const completedKOTs = useKOTStore((s) => s.completedKOTs);
+  const selectedStation = useKOTStore((s) => s.selectedStation);
+  const loading = useKOTStore((s) => s.loading);
+  const fetchKOTs = useKOTStore((s) => s.fetchKOTs);
+  const updateKOTStatus = useKOTStore((s) => s.updateKOTStatus);
+  const setStation = useKOTStore((s) => s.setStation);
 
   const [showCompleted, setShowCompleted] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilterKey>('all');
@@ -222,8 +218,25 @@ const KitchenDisplay: React.FC = () => {
     }
   }, [activeKOTs, soundEnabled]);
 
-  const filteredKOTs = getFilteredKOTs();
-  const stationCounts = getStationCounts();
+  const filteredKOTs = useMemo(
+    () => (selectedStation === 'all' ? activeKOTs : activeKOTs.filter((k) => k.station === selectedStation)),
+    [activeKOTs, selectedStation]
+  );
+
+  const stationCounts = useMemo(() => {
+    const counts = {
+      all: activeKOTs.length,
+      main_kitchen: 0,
+      tandoor: 0,
+      bar: 0,
+      dessert: 0,
+    };
+    for (const kot of activeKOTs) {
+      const st = kot.station as keyof typeof counts;
+      if (st in counts && st !== 'all') counts[st]++;
+    }
+    return counts;
+  }, [activeKOTs]);
 
   // Helper to calculate elapsed minutes for overdue checks
   const getElapsedMins = (createdAt: string): number => {
@@ -285,7 +298,7 @@ const KitchenDisplay: React.FC = () => {
     });
   }, [filteredKOTs, statusFilter]);
 
-  const handleUpdateStatus = (id: number, status: KOTStatus) => {
+  const handleUpdateStatus = React.useCallback((id: number, status: KOTStatus) => {
     if (status === KOTStatus.SERVED) {
       setExitingKotIds((prev) => new Set([...prev, id]));
       window.setTimeout(() => {
@@ -299,7 +312,7 @@ const KitchenDisplay: React.FC = () => {
       return;
     }
     updateKOTStatus(id, status);
-  };
+  }, [updateKOTStatus]);
 
   return (
     <div className="h-full flex flex-col bg-gray-100 dark:bg-slate-950 text-gray-900 dark:text-white overflow-hidden select-none">

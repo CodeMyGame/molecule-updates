@@ -269,10 +269,9 @@ const TableLayout: React.FC<TableLayoutProps> = ({
       {gridDragState &&
         createPortal(
           <div
-            className="fixed z-[9999] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg border bg-white/95 dark:bg-slate-800/95 text-gray-900 dark:text-white border-blue-400 dark:border-blue-500 backdrop-blur-xs"
+            className="fixed top-0 left-0 z-[9999] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg border bg-white dark:bg-slate-800 text-gray-900 dark:text-white border-blue-400 dark:border-blue-500 will-change-transform"
             style={{
-              left: gridDragState.pointerX + 14,
-              top: gridDragState.pointerY + 14,
+              transform: `translate3d(${gridDragState.pointerX + 14}px, ${gridDragState.pointerY + 14}px, 0)`,
             }}
           >
             {gridDragState.blockedOverId !== null ? (

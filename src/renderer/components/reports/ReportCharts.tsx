@@ -22,7 +22,7 @@ interface DailySalesChartProps {
   revenueLabel: string;
 }
 
-export const DailySalesChart: React.FC<DailySalesChartProps> = ({
+export const DailySalesChart: React.FC<DailySalesChartProps> = React.memo(({
   title,
   data,
   currencySymbol,
@@ -30,7 +30,7 @@ export const DailySalesChart: React.FC<DailySalesChartProps> = ({
 }) => (
   <div className="bg-white rounded-xl border border-gray-200 p-5">
     <h3 className="text-sm font-semibold text-gray-700 mb-4">{title}</h3>
-    <ResponsiveContainer width="100%" height={300}>
+    <ResponsiveContainer width="100%" height={300} debounce={150}>
       <LineChart data={data}>
         <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
         <XAxis dataKey="date" fontSize={12} tick={{ fill: '#6B7280' }} />
@@ -45,13 +45,13 @@ export const DailySalesChart: React.FC<DailySalesChartProps> = ({
           dataKey="revenue"
           stroke="#3B82F6"
           strokeWidth={2}
-          dot={{ r: 4 }}
+          dot={data.length <= 31 ? { r: 4 } : false}
           name={revenueLabel}
         />
       </LineChart>
     </ResponsiveContainer>
   </div>
-);
+));
 
 interface TopItemsBarChartProps {
   title: string;
@@ -68,7 +68,7 @@ export const TopItemsBarChart: React.FC<TopItemsBarChartProps> = ({
 }) => (
   <div className="bg-white rounded-xl border border-gray-200 p-5">
     <h3 className="text-sm font-semibold text-gray-700 mb-4">{title}</h3>
-    <ResponsiveContainer width="100%" height={350}>
+    <ResponsiveContainer width="100%" debounce={150} height={350}>
       <BarChart data={data} layout="vertical" margin={{ left: 100 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
         <XAxis type="number" fontSize={12} tick={{ fill: '#6B7280' }} />
@@ -98,7 +98,7 @@ export const CategoryPieChart: React.FC<CategoryPieChartProps> = ({
 }) => (
   <div className="bg-white rounded-xl border border-gray-200 p-5">
     <h3 className="text-sm font-semibold text-gray-700 mb-4">{title}</h3>
-    <ResponsiveContainer width="100%" height={350}>
+    <ResponsiveContainer width="100%" debounce={150} height={350}>
       <PieChart>
         <Pie
           data={data}
@@ -130,7 +130,7 @@ interface PaymentModesPieChartProps {
   amountLabel: string;
 }
 
-export const PaymentModesPieChart: React.FC<PaymentModesPieChartProps> = ({
+export const PaymentModesPieChart: React.FC<PaymentModesPieChartProps> = React.memo(({
   title,
   data,
   currencySymbol,
@@ -138,7 +138,7 @@ export const PaymentModesPieChart: React.FC<PaymentModesPieChartProps> = ({
 }) => (
   <div className="bg-white rounded-xl border border-gray-200 p-5">
     <h3 className="text-sm font-semibold text-gray-700 mb-4">{title}</h3>
-    <ResponsiveContainer width="100%" height={300}>
+    <ResponsiveContainer width="100%" height={300} debounce={150}>
       <PieChart>
         <Pie
           data={data}
@@ -161,7 +161,7 @@ export const PaymentModesPieChart: React.FC<PaymentModesPieChartProps> = ({
       </PieChart>
     </ResponsiveContainer>
   </div>
-);
+));
 
 interface StaffPerformanceBarChartProps {
   title: string;
@@ -178,7 +178,7 @@ export const StaffPerformanceBarChart: React.FC<StaffPerformanceBarChartProps> =
 }) => (
   <div className="bg-white rounded-xl border border-gray-200 p-5">
     <h3 className="text-sm font-semibold text-gray-700 mb-4">{title}</h3>
-    <ResponsiveContainer width="100%" height={300}>
+    <ResponsiveContainer width="100%" height={300} debounce={150}>
       <BarChart data={data}>
         <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
         <XAxis dataKey="name" fontSize={12} tick={{ fill: '#6B7280' }} />
@@ -207,7 +207,7 @@ export const InventoryConsumptionBarChart: React.FC<InventoryConsumptionBarChart
 }) => (
   <div className="bg-white rounded-xl border border-gray-200 p-5">
     <h3 className="text-sm font-semibold text-gray-700 mb-4">{title}</h3>
-    <ResponsiveContainer width="100%" height={350}>
+    <ResponsiveContainer width="100%" debounce={150} height={350}>
       <BarChart data={data} layout="vertical" margin={{ left: 100 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
         <XAxis type="number" fontSize={12} tick={{ fill: '#6B7280' }} />
@@ -234,7 +234,7 @@ export const KitchenPrepTimeBarChart: React.FC<KitchenPrepTimeBarChartProps> = (
 }) => (
   <div className="bg-white rounded-xl border border-gray-200 p-5">
     <h3 className="text-sm font-semibold text-gray-700 mb-4">{title}</h3>
-    <ResponsiveContainer width="100%" height={400}>
+    <ResponsiveContainer width="100%" debounce={150} height={400}>
       <BarChart data={data} layout="vertical" margin={{ left: 120 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
         <XAxis type="number" fontSize={12} tick={{ fill: '#6B7280' }} />
@@ -266,7 +266,7 @@ export const TableWiseBarCharts: React.FC<TableWiseBarChartsProps> = ({
   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <h3 className="text-sm font-semibold text-gray-700 mb-3">{revenueTitle}</h3>
-      <ResponsiveContainer width="100%" height={300}>
+      <ResponsiveContainer width="100%" height={300} debounce={150}>
         <BarChart data={data.slice(0, 15)}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis dataKey="tableName" tick={{ fontSize: 11 }} />
@@ -278,7 +278,7 @@ export const TableWiseBarCharts: React.FC<TableWiseBarChartsProps> = ({
     </div>
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <h3 className="text-sm font-semibold text-gray-700 mb-3">{ordersTitle}</h3>
-      <ResponsiveContainer width="100%" height={300}>
+      <ResponsiveContainer width="100%" height={300} debounce={150}>
         <BarChart data={data.slice(0, 15)}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis dataKey="tableName" tick={{ fontSize: 11 }} />
@@ -308,7 +308,7 @@ export const BusyHoursBarChart: React.FC<BusyHoursBarChartProps> = ({
 }) => (
   <div className="bg-white rounded-xl border border-gray-200 p-5">
     <h3 className="text-sm font-semibold text-gray-700 mb-4">{title}</h3>
-    <ResponsiveContainer width="100%" height={320}>
+    <ResponsiveContainer width="100%" debounce={150} height={320}>
       <BarChart data={data}>
         <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
         <XAxis

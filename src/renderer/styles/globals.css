@@ -544,24 +544,17 @@ select:focus-visible,
     box-shadow: none !important;
   }
 
-  /* Sleek, soft floating capsule */
+  /* Sleek, soft floating capsule (avoids expensive universal *:hover scans) */
   ::-webkit-scrollbar-thumb {
-    background-color: transparent;
+    background-color: rgba(148, 163, 184, 0.35);
     border-radius: 9999px !important;
     min-height: 28px;
     min-width: 28px;
     transition: background-color 0.2s ease-in-out;
   }
 
-  /* Soft appearance on container hover */
-  *:hover::-webkit-scrollbar-thumb,
-  *:focus-within::-webkit-scrollbar-thumb {
-    background-color: rgba(148, 163, 184, 0.4);
-  }
-
-  .dark *:hover::-webkit-scrollbar-thumb,
-  .dark *:focus-within::-webkit-scrollbar-thumb {
-    background-color: rgba(156, 163, 175, 0.4);
+  .dark ::-webkit-scrollbar-thumb {
+    background-color: rgba(156, 163, 175, 0.32);
   }
 
   /* Direct hover or active drag */
@@ -589,22 +582,6 @@ select:focus-visible,
 
   ::-webkit-scrollbar-corner {
     background: transparent;
-  }
-
-  /* Firefox */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
-  }
-
-  *:hover,
-  *:focus-within {
-    scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
-  }
-
-  .dark *:hover,
-  .dark *:focus-within {
-    scrollbar-color: rgba(156, 163, 175, 0.4) transparent;
   }
 }
 
@@ -786,80 +763,63 @@ select:focus-visible,
     animation: slideInRight 250ms ease-out;
   }
 
-  /* Long-occupied table alert: pulsing red ring to draw the admin's eye. */
+  /* Long-occupied table alert: compositor-only opacity pulse to avoid Win7 box-shadow repaints. */
   .animate-long-hour {
+    position: relative;
+  }
+  .animate-long-hour::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 2px solid rgba(239, 68, 68, 0.85);
+    pointer-events: none;
     animation: longHourPulse 1.6s ease-in-out infinite;
+    will-change: opacity;
   }
 
   @keyframes longHourPulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
-    50%      { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+    0%, 100% { opacity: 0.95; }
+    50%      { opacity: 0.15; }
   }
 
-  /* Low stock menu item red blinking alert */
-  @keyframes lowStockBlink {
-    0%, 100% {
-      border-color: #ef4444;
-      box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.55), 0 0 10px rgba(239, 68, 68, 0.35);
-      background-color: rgba(254, 226, 226, 0.85);
-    }
-    50% {
-      border-color: rgba(239, 68, 68, 0.35);
-      box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
-      background-color: #ffffff;
-    }
-  }
-
-  @keyframes lowStockBlinkDark {
-    0%, 100% {
-      border-color: #ef4444;
-      box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.65), 0 0 12px rgba(239, 68, 68, 0.4);
-      background-color: rgba(127, 29, 29, 0.45);
-    }
-    50% {
-      border-color: rgba(239, 68, 68, 0.3);
-      box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
-      background-color: #1f2937;
-    }
-  }
-
-  @keyframes lowStockBlinkBlack {
-    0%, 100% {
-      border-color: #ef4444;
-      box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.7), 0 0 14px rgba(239, 68, 68, 0.45);
-      background-color: rgba(127, 29, 29, 0.38);
-    }
-    50% {
-      border-color: rgba(239, 68, 68, 0.25);
-      box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
-      background-color: #08080a;
-    }
+  /* Low stock menu item red blinking alert (composited opacity pulse instead of box-shadow/bg repaint) */
+  @keyframes lowStockOpacityPulse {
+    0%, 100% { opacity: 0.95; }
+    50%      { opacity: 0.2; }
   }
 
   .animate-low-stock-blink {
-    animation: lowStockBlink 1.15s ease-in-out infinite !important;
+    position: relative;
+    border-color: #ef4444 !important;
+    background-color: rgba(254, 226, 226, 0.48) !important;
+  }
+  .animate-low-stock-blink::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 2px solid rgba(239, 68, 68, 0.9);
+    pointer-events: none;
+    animation: lowStockOpacityPulse 1.2s ease-in-out infinite;
+    will-change: opacity;
   }
 
   .dark .animate-low-stock-blink,
   .dark .menu-item-card.animate-low-stock-blink {
-    animation: lowStockBlinkDark 1.15s ease-in-out infinite !important;
+    border-color: #ef4444 !important;
+    background-color: rgba(127, 29, 29, 0.34) !important;
   }
 
   .dark.theme-black .animate-low-stock-blink,
   .dark.theme-black .menu-item-card.animate-low-stock-blink {
-    animation: lowStockBlinkBlack 1.15s ease-in-out infinite !important;
+    border-color: #ef4444 !important;
+    background-color: rgba(127, 29, 29, 0.28) !important;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .animate-long-hour { animation: none; }
-    .animate-low-stock-blink,
-    .dark .animate-low-stock-blink,
-    .dark .menu-item-card.animate-low-stock-blink,
-    .dark.theme-black .animate-low-stock-blink,
-    .dark.theme-black .menu-item-card.animate-low-stock-blink {
-      animation: none !important;
-      border-color: #ef4444 !important;
-    }
+    .animate-long-hour::after { animation: none; opacity: 0.85; }
+    .animate-low-stock-blink::after { animation: none; opacity: 0.85; }
   }
 
   @keyframes fadeIn {
@@ -1061,8 +1021,11 @@ select:focus-visible,
   .animate-bell-ring,
   .animate-bell-ring-fast,
   .animate-amber-glow,
-  .animate-low-stock-blink,
-  .animate-long-hour,
+  .animate-low-stock-blink::after,
+  .animate-long-hour::after,
+  .animate-pulse,
+  .animate-ping,
+  .shimmer,
   .ai-dot-wave,
   .festival-particle-snow,
   .festival-particle-sparks,
@@ -1095,8 +1058,11 @@ html.reduce-motion .animate-slide-up,
 html.reduce-motion .animate-bell-ring,
 html.reduce-motion .animate-bell-ring-fast,
 html.reduce-motion .animate-amber-glow,
-html.reduce-motion .animate-low-stock-blink,
-html.reduce-motion .animate-long-hour,
+html.reduce-motion .animate-low-stock-blink::after,
+html.reduce-motion .animate-long-hour::after,
+html.reduce-motion .animate-pulse,
+html.reduce-motion .animate-ping,
+html.reduce-motion .shimmer,
 html.reduce-motion .ai-dot-wave,
 html.reduce-motion .festival-particle-snow,
 html.reduce-motion .festival-particle-sparks,
@@ -1306,10 +1272,6 @@ html.reduce-motion .pos-sidebar {
 }
 
 /* ── Festival Sidebar Theme Animations ──────────────────────── */
-.festival-crest-glow-snow {
-  filter: drop-shadow(0 3px 8px rgba(186, 230, 253, 0.35));
-}
-
 @keyframes festival-snow-fall {
   0% {
     transform: translate3d(0, 0, 0) scale(0.9);

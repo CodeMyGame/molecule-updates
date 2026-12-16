@@ -524,12 +524,23 @@ const Billing: React.FC = () => {
     if (bestOffer) {
       // Only auto-apply if no manual discount OR previous auto-offer was applied
       if (!discount || discount.reason?.startsWith('Auto:')) {
-        applyDiscount({
-          type: bestOffer.type === 'percentage' ? 'percent' : 'flat',
-          value: bestOffer.type === 'percentage' ? bestOffer.value : bestOffer.value,
-          reason: `Auto: ${bestOffer.name}`,
-        });
-        setAutoAppliedOfferId(bestOffer.id);
+        const nextType = bestOffer.type === 'percentage' ? 'percent' : 'flat';
+        const nextValue = bestOffer.value;
+        const nextReason = `Auto: ${bestOffer.name}`;
+        if (
+          discount?.type !== nextType ||
+          discount?.value !== nextValue ||
+          discount?.reason !== nextReason
+        ) {
+          applyDiscount({
+            type: nextType,
+            value: nextValue,
+            reason: nextReason,
+          });
+        }
+        if (autoAppliedOfferId !== bestOffer.id) {
+          setAutoAppliedOfferId(bestOffer.id);
+        }
       }
     } else if (autoAppliedOfferId !== null && discount?.reason?.startsWith('Auto:')) {
       // Order dropped below threshold — remove auto offer
@@ -537,6 +548,37 @@ const Billing: React.FC = () => {
       setAutoAppliedOfferId(null);
     }
   }, [cart, activeOffers]);
+
+  const currentTableName = useMemo(
+    () => tables.find((t) => t.id === selectedTableId)?.name,
+    [tables, selectedTableId]
+  );
+
+  const handleOpenDiscount = useCallback(() => setShowDiscount(true), []);
+  const handleClosePayment = useCallback(() => {
+    setShowPayment(false);
+    const params = new URLSearchParams(location.search);
+    if (params.get('action') === 'pay') {
+      navigate(location.pathname, { replace: true });
+    }
+  }, [location.pathname, location.search, navigate]);
+  const handleCloseParcelModal = useCallback(() => setShowParcelModal(false), []);
+  const handleCloseDiscount = useCallback(() => setShowDiscount(false), []);
+  const handleCloseBillPreview = useCallback(() => {
+    setShowBillPreview(false);
+    if (billPreviewPostPayment) {
+      setBillPreviewPostPayment(false);
+      clearCart();
+    }
+    setPostPaymentOrderId(null);
+    setBillCustomerPhone(undefined);
+    setBillCoinInfo(undefined);
+  }, [billPreviewPostPayment, clearCart]);
+  const handleCloseShortcuts = useCallback(() => setShowShortcuts(false), []);
+  const handleCloseCancelOrder = useCallback(() => {
+    setShowCancelOrderModal(false);
+    setOrderToCancelId(null);
+  }, []);
 
   // Keep server order totals in sync when discount changes on an existing order (auto-offers, etc.)
   useEffect(() => {
@@ -555,6 +597,11 @@ const Billing: React.FC = () => {
       .then((t) => setTables(t ?? []))
       .catch(() => {});
   }, []);
+
+  const handleCartItemRemoved = useCallback(() => {
+    refreshTables();
+    refetchMenu();
+  }, [refreshTables, refetchMenu]);
 
   // Derive table-card totals directly from activeOrders so they update on every
   // 5s poll. (Previously this fetched per-table over IPC only when `tables`
@@ -2414,7 +2461,7 @@ const Billing: React.FC = () => {
         {/* Right: Cart panel */}
         <div className="flex-shrink-0 border-l border-gray-100 shadow-[-2px_0_8px_rgba(0,0,0,0.04)]" style={{ width: cartWidth }}>
           <CartPanel
-            currentTableName={tables.find((t) => t.id === selectedTableId)?.name}
+            currentTableName={currentTableName}
             tables={tables}
             menuItems={sortedItems}
             onHoldOrder={handleHoldOrder}
@@ -2423,8 +2470,8 @@ const Billing: React.FC = () => {
             onPrintKot={handlePrintKot}
             onPay={handlePay}
             onCancelOrder={handleCancelOrder}
-            onOpenDiscount={() => setShowDiscount(true)}
-            onItemRemoved={() => { refreshTables(); refetchMenu(); }}
+            onOpenDiscount={handleOpenDiscount}
+            onItemRemoved={handleCartItemRemoved}
             onTransferOrder={handleOpenCartTransfer}
             onSplitBill={handleOpenCartSplit}
             onRefresh={handleRefreshCartOrder}
@@ -2433,30 +2480,28 @@ const Billing: React.FC = () => {
       </div>
 
       {/* Payment modal */}
-      <PaymentModal
-        isOpen={showPayment}
-        onClose={() => {
-          setShowPayment(false);
-          const params = new URLSearchParams(location.search);
-          if (params.get('action') === 'pay') {
-            navigate(location.pathname, { replace: true });
-          }
-        }}
-        onComplete={handlePaymentComplete}
-        isProcessing={isProcessingPayment}
-      />
+      {showPayment && (
+        <PaymentModal
+          isOpen={showPayment}
+          onClose={handleClosePayment}
+          onComplete={handlePaymentComplete}
+          isProcessing={isProcessingPayment}
+        />
+      )}
 
       {/* Parcel name / partner modal */}
-      <ParcelNameModal
-        isOpen={showParcelModal}
-        onClose={() => setShowParcelModal(false)}
-        onConfirm={handleConfirmParcelName}
-        currentName={useBillingStore.getState().parcelName}
-      />
+      {showParcelModal && (
+        <ParcelNameModal
+          isOpen={showParcelModal}
+          onClose={handleCloseParcelModal}
+          onConfirm={handleConfirmParcelName}
+          currentName={useBillingStore.getState().parcelName}
+        />
+      )}
 
       {/* Custom item modal */}
       {showTempItemModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowTempItemModal(false)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setShowTempItemModal(false)}>
           <div className="bg-white dark:bg-gray-800 border border-transparent dark:border-gray-700 rounded-xl shadow-xl w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100">{t('billing.addTempItem', 'Add Custom Item')}</h3>
@@ -2543,25 +2588,20 @@ const Billing: React.FC = () => {
       )}
 
       {/* Discount modal */}
-      <DiscountModal isOpen={showDiscount} onClose={() => setShowDiscount(false)} />
+      {showDiscount && (
+        <DiscountModal isOpen={showDiscount} onClose={handleCloseDiscount} />
+      )}
 
       {/* Bill preview modal */}
-      <BillPreview
-        isOpen={showBillPreview}
-        onClose={() => {
-          setShowBillPreview(false);
-          if (billPreviewPostPayment) {
-            setBillPreviewPostPayment(false);
-            clearCart();
-          }
-          setPostPaymentOrderId(null);
-          setBillCustomerPhone(undefined);
-          setBillCoinInfo(undefined);
-        }}
-        orderId={postPaymentOrderId ?? currentOrderId}
-        customerPhone={billCustomerPhone}
-        coinInfo={billCoinInfo}
-      />
+      {showBillPreview && (
+        <BillPreview
+          isOpen={showBillPreview}
+          onClose={handleCloseBillPreview}
+          orderId={postPaymentOrderId ?? currentOrderId}
+          customerPhone={billCustomerPhone}
+          coinInfo={billCoinInfo}
+        />
+      )}
 
       {/* Table context menu — transfer / merge / split */}
       {transferMenu && createPortal(
@@ -2723,7 +2763,7 @@ const Billing: React.FC = () => {
 
       {/* Delete Table Confirmation */}
       {deleteTableConfirm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setDeleteTableConfirm(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setDeleteTableConfirm(null)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-2">{t('billingPage.deleteTable')}</h3>
             <p className="text-sm text-gray-600 mb-4">
@@ -2753,7 +2793,7 @@ const Billing: React.FC = () => {
 
       {/* Delete Floor Confirmation */}
       {deleteFloorConfirm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setDeleteFloorConfirm(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setDeleteFloorConfirm(null)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-2">{t('billingPage.deleteFloor')}</h3>
             <p className="text-sm text-gray-600 mb-4">
@@ -2783,7 +2823,7 @@ const Billing: React.FC = () => {
 
       {/* Edit Table Dialog */}
       {editTableDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditTableDialog(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setEditTableDialog(null)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('tables.editTableTitle')}</h3>
             <div className="space-y-3">
@@ -2824,7 +2864,7 @@ const Billing: React.FC = () => {
 
       {/* Rename Floor Dialog */}
       {editFloorDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditFloorDialog(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setEditFloorDialog(null)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('billingPage.renameFloorTitle')}</h3>
             <input
@@ -2865,7 +2905,7 @@ const Billing: React.FC = () => {
 
       {/* Split Bill modal      {/* Split Bill modal — step 1: select items, step 2: pick target table */}
       {splitModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setSplitModal(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setSplitModal(null)}>
           <div
             className="bg-white rounded-xl shadow-2xl border border-gray-200 w-96 max-h-[80vh] flex flex-col animate-slide-up"
             onClick={(e) => e.stopPropagation()}
@@ -2966,7 +3006,7 @@ const Billing: React.FC = () => {
       {/* Unsaved cart warning modal — shown when switching tables with un-KOT'd items */}
       {unsavedSwitchTarget !== null && createPortal(
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 backdrop-blur-[1.5px] animate-fade-in"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 animate-fade-in"
           onClick={() => setUnsavedSwitchTarget(null)}
         >
           <div
@@ -3032,7 +3072,7 @@ const Billing: React.FC = () => {
       {/* Generic Unsaved Discard Confirmation Modal (order type switch, clear cart, draft parcel) */}
       {pendingDiscardConfirm && createPortal(
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 backdrop-blur-[1.5px] animate-fade-in"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 animate-fade-in"
           onClick={() => setPendingDiscardConfirm(null)}
         >
           <div
@@ -3077,7 +3117,7 @@ const Billing: React.FC = () => {
 
       {/* Quick Add Floor Dialog */}
       {showAddFloorDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowAddFloorDialog(false)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setShowAddFloorDialog(false)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-72 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('tables.addFloorTitle')}</h3>
             <input
@@ -3107,7 +3147,7 @@ const Billing: React.FC = () => {
 
       {/* Quick Add Table Dialog */}
       {showAddTableDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowAddTableDialog(false)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setShowAddTableDialog(false)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('billingPage.addTable')}</h3>
             <div className="space-y-3">
@@ -3150,27 +3190,27 @@ const Billing: React.FC = () => {
       )}
 
       {/* Keyboard Shortcuts Cheat Sheet Modal */}
-      <ShortcutsModal isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
+      {showShortcuts && (
+        <ShortcutsModal isOpen={showShortcuts} onClose={handleCloseShortcuts} />
+      )}
 
       {/* Cancel Order Void Reason Modal */}
-      <VoidReasonModal
-        isOpen={showCancelOrderModal}
-        onClose={() => {
-          setShowCancelOrderModal(false);
-          setOrderToCancelId(null);
-        }}
-        onConfirm={handleConfirmCancelOrder}
-        title={t('voidModal.cancelOrderTitle', 'Cancel Order — Select Reason')}
-      />
+      {showCancelOrderModal && (
+        <VoidReasonModal
+          isOpen={showCancelOrderModal}
+          onClose={handleCloseCancelOrder}
+          onConfirm={handleConfirmCancelOrder}
+          title={t('voidModal.cancelOrderTitle', 'Cancel Order — Select Reason')}
+        />
+      )}
 
       {/* Floating drag preview badge while rearranging tables */}
       {billingDragState &&
         createPortal(
           <div
-            className="fixed z-[9999] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg border bg-white/95 dark:bg-slate-800/95 text-gray-900 dark:text-white border-blue-400 dark:border-blue-500 backdrop-blur-xs"
+            className="fixed top-0 left-0 z-[9999] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg border bg-white dark:bg-slate-800 text-gray-900 dark:text-white border-blue-400 dark:border-blue-500 will-change-transform"
             style={{
-              left: billingDragState.pointerX + 14,
-              top: billingDragState.pointerY + 14,
+              transform: `translate3d(${billingDragState.pointerX + 14}px, ${billingDragState.pointerY + 14}px, 0)`,
             }}
           >
             {billingDragState.blockedOverId !== null ? (

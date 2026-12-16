@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Lock, Delete, ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth.store';
+import { useUIStore } from '../stores/ui.store';
+import FestivalSidebarDecor from '../components/layout/FestivalSidebarDecor';
+import { useActiveFestival } from '../hooks/useActiveFestival';
 import toast from 'react-hot-toast';
 
 const MAX_PIN_LENGTH = 6;
@@ -25,9 +28,12 @@ const Login: React.FC = () => {
   const [errorDisplay, setErrorDisplay] = useState('');
   const [errorRaw, setErrorRaw] = useState('');
   const { login, isLoading } = useAuthStore();
+  const reducedMotion = useUIStore((s) => s.reducedMotion);
+  const { activeFestival, festivalCountdownLabel } = useActiveFestival();
   const navigate = useNavigate();
 
   const isLockedOut = errorRaw.startsWith('LOCKOUT:');
+  const canSubmit = pin.length >= MIN_PIN_LENGTH && !isLoading && !isLockedOut;
 
   const handleDigit = (digit: string) => {
     if (pin.length >= MAX_PIN_LENGTH) return;
@@ -100,9 +106,28 @@ const Login: React.FC = () => {
     >
       {/* Ambient gradient lighting */}
       <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-40 -left-40 h-[32rem] w-[32rem] rounded-full bg-blue-600/25 blur-[120px]" />
-        <div className="absolute -bottom-48 -right-32 h-[34rem] w-[34rem] rounded-full bg-indigo-500/20 blur-[130px]" />
-        <div className="absolute top-1/3 left-1/2 h-[24rem] w-[24rem] -translate-x-1/2 rounded-full bg-fuchsia-500/10 blur-[140px]" />
+        <div
+          className={`absolute -top-40 -left-40 h-[32rem] w-[32rem] rounded-full blur-[120px] ${
+            activeFestival ? 'opacity-25' : 'bg-blue-600/25'
+          }`}
+          style={activeFestival ? { background: activeFestival.brandBadgeBg } : undefined}
+        />
+        <div
+          className={`absolute -bottom-48 -right-32 h-[34rem] w-[34rem] rounded-full blur-[130px] ${
+            activeFestival ? 'opacity-20' : 'bg-indigo-500/20'
+          }`}
+          style={activeFestival ? { background: activeFestival.activePillBg } : undefined}
+        />
+        <div
+          className={`absolute top-1/3 left-1/2 h-[24rem] w-[24rem] -translate-x-1/2 rounded-full blur-[140px] ${
+            activeFestival ? 'opacity-15' : 'bg-fuchsia-500/10'
+          }`}
+          style={
+            activeFestival
+              ? { background: activeFestival.particleColors[0] }
+              : undefined
+          }
+        />
       </div>
 
       {/* Subtle grain / vignette */}
@@ -114,13 +139,43 @@ const Login: React.FC = () => {
         }}
       />
 
-      <div className="relative w-full max-w-[22rem] px-6 animate-fade-in">
+      {activeFestival && (
+        <FestivalSidebarDecor
+          festival={activeFestival}
+          isBlackTheme={true}
+          reducedMotion={reducedMotion}
+          variant="screen"
+        />
+      )}
+
+      <div className="relative z-10 w-full max-w-[22rem] px-6 animate-fade-in">
         {/* Brand */}
         <div className="text-center mb-9">
           <div className="relative inline-flex items-center justify-center mb-5">
-            <div className="absolute inset-0 rounded-[1.4rem] bg-gradient-to-br from-blue-500 to-indigo-600 blur-lg opacity-60" />
-            <div className="relative inline-flex items-center justify-center w-[4.25rem] h-[4.25rem] rounded-[1.4rem] bg-gradient-to-br from-blue-500 to-indigo-600 ring-1 ring-white/20 shadow-2xl">
-              <Lock className="text-white" size={30} strokeWidth={2.2} />
+            <div
+              className="absolute inset-0 rounded-[1.4rem] bg-gradient-to-br from-blue-500 to-indigo-600 blur-lg opacity-60"
+              style={activeFestival ? { background: activeFestival.brandBadgeBg } : undefined}
+            />
+            <div
+              className="relative inline-flex items-center justify-center w-[4.25rem] h-[4.25rem] rounded-[1.4rem] bg-gradient-to-br from-blue-500 to-indigo-600 ring-1 ring-white/20 shadow-2xl"
+              style={activeFestival ? { background: activeFestival.brandBadgeBg } : undefined}
+            >
+              {activeFestival ? (
+                <>
+                  <span
+                    className="text-[2rem] leading-none select-none"
+                    role="img"
+                    aria-label={activeFestival.name}
+                  >
+                    {activeFestival.emoji}
+                  </span>
+                  <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-black/60 border border-white/25 flex items-center justify-center shadow-md">
+                    <Lock className="text-white" size={10} strokeWidth={2.4} />
+                  </span>
+                </>
+              ) : (
+                <Lock className="text-white" size={30} strokeWidth={2.2} />
+              )}
             </div>
           </div>
           <h1 className="text-[1.75rem] font-semibold tracking-tight text-white">
@@ -129,6 +184,19 @@ const Login: React.FC = () => {
           <p className="text-[0.95rem] text-white/50 mt-1.5 font-light">
             {t('login.enterPin')}
           </p>
+          {activeFestival && festivalCountdownLabel && (
+            <div className="mt-2.5 flex justify-center">
+              <span
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border border-white/15 shadow-sm"
+                style={{
+                  backgroundColor: activeFestival.badgeBg,
+                  color: activeFestival.badgeText,
+                }}
+              >
+                {festivalCountdownLabel}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* PIN dots */}
@@ -141,6 +209,11 @@ const Login: React.FC = () => {
                   ? 'bg-white scale-100 shadow-[0_0_12px_rgba(255,255,255,0.6)]'
                   : 'bg-white/15 scale-90'
               }`}
+              style={
+                i < pin.length && activeFestival
+                  ? { boxShadow: `0 0 14px ${activeFestival.particleColors[0]}` }
+                  : undefined
+              }
             />
           ))}
         </div>
@@ -154,7 +227,10 @@ const Login: React.FC = () => {
         </div>
 
         {/* Glass keypad */}
-        <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-6 shadow-2xl backdrop-blur-2xl">
+        <div
+          className="rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-6 shadow-2xl backdrop-blur-2xl"
+          style={activeFestival ? { borderColor: activeFestival.sectionBorderColor } : undefined}
+        >
           <div className="grid grid-cols-3 gap-3.5">
             {digitButtons.map((digit) => (
               <button
@@ -213,7 +289,15 @@ const Login: React.FC = () => {
 
           <button
             onClick={handleSubmit}
-            disabled={pin.length < MIN_PIN_LENGTH || isLoading || isLockedOut}
+            disabled={!canSubmit}
+            style={
+              canSubmit && activeFestival
+                ? {
+                    background: activeFestival.activePillBg,
+                    boxShadow: activeFestival.activePillShadow,
+                  }
+                : undefined
+            }
             className="group w-full mt-5 h-14 rounded-2xl
               bg-gradient-to-br from-blue-500 to-indigo-600
               text-white font-medium text-[1.05rem] flex items-center justify-center gap-2

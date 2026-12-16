@@ -26,11 +26,10 @@ import { useBillingStore } from '../../stores/billing.store';
 import { useDaySessionStore } from '../../stores/daySession.store';
 import { useUIStore } from '../../stores/ui.store';
 import { useAssistantStore } from '../../stores/assistant.store';
-import { useCountryStore } from '../../stores/country.store';
 import { ipc } from '../../lib/ipc';
 import Tooltip from '../common/Tooltip';
 import FestivalSidebarDecor from './FestivalSidebarDecor';
-import { resolveActiveFestival } from '../../lib/festivalThemes';
+import { useActiveFestival } from '../../hooks/useActiveFestival';
 import { useTranslation } from 'react-i18next';
 import { currencySymbolForLanguage } from '../../lib/currencyLocale';
 
@@ -78,45 +77,19 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 const Sidebar: React.FC = () => {
-  const { currentUser, logout } = useAuthStore();
+  const currentUser = useAuthStore((s) => s.currentUser);
+  const logout = useAuthStore((s) => s.logout);
   const clearCart = useBillingStore((s) => s.clearCart);
   const cartLength = useBillingStore((s) => s.cart.length);
   const syncedItemCount = useBillingStore((s) => s.syncedItemCount);
   const isDayOpen = useDaySessionStore((s) => s.isDayOpen);
   const fetchDaySession = useDaySessionStore((s) => s.fetch);
   const setDaySession = useDaySessionStore((s) => s.setSession);
-  const {
-    sidebarCollapsed,
-    toggleSidebar,
-    theme,
-    reducedMotion,
-    festivalThemeEnabled,
-    festivalThemePreview,
-  } = useUIStore();
-  const countryId = useCountryStore((s) => s.countryId);
-  const [festivalTickDate, setFestivalTickDate] = useState<Date>(() => new Date());
-
-  useEffect(() => {
-    const id = window.setInterval(() => setFestivalTickDate(new Date()), 60_000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const activeFestivalMatch = resolveActiveFestival({
-    enabled: festivalThemeEnabled,
-    previewId: festivalThemePreview,
-    countryId,
-    now: festivalTickDate,
-  });
-  const activeFestival = activeFestivalMatch?.festival ?? null;
-  const festivalCountdownLabel = activeFestivalMatch
-    ? activeFestivalMatch.isPreview
-      ? `${activeFestivalMatch.festival.emoji} ${activeFestivalMatch.festival.name} (Preview)`
-      : activeFestivalMatch.daysUntil === 0
-      ? `${activeFestivalMatch.festival.emoji} ${activeFestivalMatch.festival.greeting}!`
-      : activeFestivalMatch.daysUntil === 1
-      ? `${activeFestivalMatch.festival.emoji} ${activeFestivalMatch.festival.name} tomorrow`
-      : `${activeFestivalMatch.festival.emoji} ${activeFestivalMatch.festival.name} in ${activeFestivalMatch.daysUntil}d`
-    : null;
+  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useUIStore((s) => s.toggleSidebar);
+  const theme = useUIStore((s) => s.theme);
+  const reducedMotion = useUIStore((s) => s.reducedMotion);
+  const { activeFestival, festivalCountdownLabel } = useActiveFestival();
   const isAssistantOpen = useAssistantStore((s) => s.isOpen);
   const toggleAssistant = useAssistantStore((s) => s.toggleAssistant);
   const { t, i18n } = useTranslation();
@@ -516,7 +489,7 @@ const Sidebar: React.FC = () => {
       {/* Logout confirmation modal */}
       {logoutModal && createPortal(
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-[1.5px] animate-fade-in"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 animate-fade-in"
           onClick={() => setLogoutModal(null)}
           onKeyDown={(e) => e.key === 'Escape' && setLogoutModal(null)}
         >

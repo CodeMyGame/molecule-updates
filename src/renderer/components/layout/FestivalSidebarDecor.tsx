@@ -5,7 +5,8 @@ interface FestivalSidebarDecorProps {
   festival: FestivalThemeConfig;
   isBlackTheme: boolean;
   reducedMotion: boolean;
-  collapsed: boolean;
+  collapsed?: boolean;
+  variant?: 'sidebar' | 'screen';
 }
 
 interface ParticleSpec {
@@ -33,22 +34,28 @@ const PARTICLES: ParticleSpec[] = [
   { left: '78%', top: '90%', size: 2.9, duration: '10.0s', delay: '-1.8s', opacity: 0.68, kind: 'dot' },
 ];
 
-const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
+const renderTopCrest = (
+  crestType: FestivalCrestType,
+  collapsed: boolean,
+  variant: 'sidebar' | 'screen'
+) => {
+  const isScreen = variant === 'screen';
+  const idPfx = variant;
   switch (crestType) {
     case 'snow_drift':
       return (
         <svg
           viewBox="0 0 160 28"
           preserveAspectRatio="none"
-          className="w-full h-5 block festival-crest-glow-snow"
+          className={`w-full block festival-crest-glow-snow ${isScreen ? 'h-8 sm:h-10' : 'h-5'}`}
         >
           <defs>
-            <linearGradient id="fest-snow-rim" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={`${idPfx}-fest-snow-rim`} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#f8fafc" stopOpacity="0.96" />
               <stop offset="55%" stopColor="#e0f2fe" stopOpacity="0.82" />
               <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.12" />
             </linearGradient>
-            <linearGradient id="fest-snow-sub" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={`${idPfx}-fest-snow-sub`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.32" />
               <stop offset="50%" stopColor="#ffffff" stopOpacity="0.52" />
               <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.32" />
@@ -57,11 +64,11 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
           {/* Soft frost dome shelf along top bar */}
           <path
             d="M0,0 L160,0 L160,9 C140,14 128,6 108,11 C88,16 74,7 52,12 C32,17 16,8 0,11 Z"
-            fill="url(#fest-snow-sub)"
+            fill={`url(#${idPfx}-fest-snow-sub)`}
           />
           <path
             d="M0,0 L160,0 L160,6 C143,10 124,4 104,8 C85,12 69,4 48,8 C28,12 14,5 0,7 Z"
-            fill="url(#fest-snow-rim)"
+            fill={`url(#${idPfx}-fest-snow-rim)`}
           />
           {!collapsed && (
             <>
@@ -75,9 +82,9 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
 
     case 'diya_toran':
       return (
-        <svg viewBox="0 0 160 26" preserveAspectRatio="none" className="w-full h-5 block">
+        <svg viewBox="0 0 160 26" preserveAspectRatio="none" className={`w-full block ${isScreen ? 'h-8 sm:h-9' : 'h-5'}`}>
           <defs>
-            <linearGradient id="fest-diya-garland" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={`${idPfx}-fest-diya-garland`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.85" />
               <stop offset="50%" stopColor="#fbbf24" stopOpacity="0.95" />
               <stop offset="100%" stopColor="#ea580c" stopOpacity="0.85" />
@@ -86,7 +93,7 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
           <path
             d="M0,2 Q20,12 40,2 Q60,12 80,2 Q100,12 120,2 Q140,12 160,2"
             fill="none"
-            stroke="url(#fest-diya-garland)"
+            stroke={`url(#${idPfx}-fest-diya-garland)`}
             strokeWidth="2.2"
           />
           {[20, 60, 100, 140].map((cx) => (
@@ -100,9 +107,9 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
 
     case 'gulal_splash':
       return (
-        <svg viewBox="0 0 160 26" preserveAspectRatio="none" className="w-full h-5 block">
+        <svg viewBox="0 0 160 26" preserveAspectRatio="none" className={`w-full block ${isScreen ? 'h-8 sm:h-9' : 'h-5'}`}>
           <defs>
-            <linearGradient id="fest-holi-ridge" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={`${idPfx}-fest-holi-ridge`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#ec4899" stopOpacity="0.85" />
               <stop offset="33%" stopColor="#facc15" stopOpacity="0.8" />
               <stop offset="66%" stopColor="#38bdf8" stopOpacity="0.85" />
@@ -111,16 +118,16 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
           </defs>
           <path
             d="M0,0 L160,0 L160,7 C138,14 118,5 96,10 C75,15 56,5 34,11 C18,15 8,7 0,9 Z"
-            fill="url(#fest-holi-ridge)"
+            fill={`url(#${idPfx}-fest-holi-ridge)`}
           />
         </svg>
       );
 
     case 'crescent_lantern':
       return (
-        <svg viewBox="0 0 160 26" preserveAspectRatio="none" className="w-full h-5 block">
+        <svg viewBox="0 0 160 26" preserveAspectRatio="none" className={`w-full block ${isScreen ? 'h-8 sm:h-9' : 'h-5'}`}>
           <defs>
-            <linearGradient id="fest-eid-arch" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={`${idPfx}-fest-eid-arch`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#10b981" stopOpacity="0.55" />
               <stop offset="50%" stopColor="#fcd34d" stopOpacity="0.85" />
               <stop offset="100%" stopColor="#10b981" stopOpacity="0.55" />
@@ -128,7 +135,7 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
           </defs>
           <path
             d="M0,0 L160,0 L160,5 Q80,14 0,5 Z"
-            fill="url(#fest-eid-arch)"
+            fill={`url(#${idPfx}-fest-eid-arch)`}
             opacity="0.72"
           />
           <circle cx="80" cy="8" r="2.1" fill="#fde68a" opacity="0.9" />
@@ -139,21 +146,21 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
 
     case 'firework_crown':
       return (
-        <svg viewBox="0 0 160 24" preserveAspectRatio="none" className="w-full h-4 block">
+        <svg viewBox="0 0 160 24" preserveAspectRatio="none" className={`w-full block ${isScreen ? 'h-7 sm:h-8' : 'h-4'}`}>
           <defs>
-            <linearGradient id="fest-ny-rim" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={`${idPfx}-fest-ny-rim`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#818cf8" stopOpacity="0.65" />
               <stop offset="50%" stopColor="#fde047" stopOpacity="0.92" />
               <stop offset="100%" stopColor="#818cf8" stopOpacity="0.65" />
             </linearGradient>
           </defs>
-          <path d="M0,0 L160,0 L160,5 Q80,12 0,5 Z" fill="url(#fest-ny-rim)" />
+          <path d="M0,0 L160,0 L160,5 Q80,12 0,5 Z" fill={`url(#${idPfx}-fest-ny-rim)`} />
         </svg>
       );
 
     case 'tricolor_wave':
       return (
-        <svg viewBox="0 0 160 20" preserveAspectRatio="none" className="w-full h-3.5 block">
+        <svg viewBox="0 0 160 20" preserveAspectRatio="none" className={`w-full block ${isScreen ? 'h-6 sm:h-7' : 'h-3.5'}`}>
           <path d="M0,0 L160,0 L160,4 Q80,9 0,4 Z" fill="#ff9933" opacity="0.9" />
           <path d="M0,3.5 Q80,8.5 160,3.5 L160,6 Q80,11 0,6 Z" fill="#ffffff" opacity="0.88" />
           <path d="M0,5.5 Q80,10.5 160,5.5 L160,8.2 Q80,13.2 0,8.2 Z" fill="#138808" opacity="0.9" />
@@ -162,9 +169,9 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
 
     case 'rose_garland':
       return (
-        <svg viewBox="0 0 160 22" preserveAspectRatio="none" className="w-full h-4 block">
+        <svg viewBox="0 0 160 22" preserveAspectRatio="none" className={`w-full block ${isScreen ? 'h-7 sm:h-8' : 'h-4'}`}>
           <defs>
-            <linearGradient id="fest-rose-rim" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={`${idPfx}-fest-rose-rim`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#fb7185" stopOpacity="0.7" />
               <stop offset="50%" stopColor="#f43f5e" stopOpacity="0.92" />
               <stop offset="100%" stopColor="#ec4899" stopOpacity="0.7" />
@@ -172,7 +179,7 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
           </defs>
           <path
             d="M0,0 L160,0 L160,5 C120,11 100,4 80,9 C60,4 40,11 0,5 Z"
-            fill="url(#fest-rose-rim)"
+            fill={`url(#${idPfx}-fest-rose-rim)`}
           />
         </svg>
       );
@@ -180,9 +187,9 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
     case 'kite_sun':
     case 'marigold_arch':
       return (
-        <svg viewBox="0 0 160 22" preserveAspectRatio="none" className="w-full h-4 block">
+        <svg viewBox="0 0 160 22" preserveAspectRatio="none" className={`w-full block ${isScreen ? 'h-7 sm:h-8' : 'h-4'}`}>
           <defs>
-            <linearGradient id="fest-marigold-rim" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={`${idPfx}-fest-marigold-rim`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#f97316" stopOpacity="0.82" />
               <stop offset="50%" stopColor="#facc15" stopOpacity="0.92" />
               <stop offset="100%" stopColor="#ec4899" stopOpacity="0.8" />
@@ -190,16 +197,16 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
           </defs>
           <path
             d="M0,0 L160,0 L160,5 Q120,10 80,5 Q40,10 0,5 Z"
-            fill="url(#fest-marigold-rim)"
+            fill={`url(#${idPfx}-fest-marigold-rim)`}
           />
         </svg>
       );
 
     case 'spooky_mist':
       return (
-        <svg viewBox="0 0 160 24" preserveAspectRatio="none" className="w-full h-4 block">
+        <svg viewBox="0 0 160 24" preserveAspectRatio="none" className={`w-full block ${isScreen ? 'h-7 sm:h-8' : 'h-4'}`}>
           <defs>
-            <linearGradient id="fest-spooky-rim" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={`${idPfx}-fest-spooky-rim`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.72" />
               <stop offset="50%" stopColor="#ea580c" stopOpacity="0.82" />
               <stop offset="100%" stopColor="#7c3aed" stopOpacity="0.72" />
@@ -207,7 +214,7 @@ const renderTopCrest = (crestType: FestivalCrestType, collapsed: boolean) => {
           </defs>
           <path
             d="M0,0 L160,0 L160,6 C134,12 110,4 80,10 C50,4 26,12 0,6 Z"
-            fill="url(#fest-spooky-rim)"
+            fill={`url(#${idPfx}-fest-spooky-rim)`}
           />
         </svg>
       );
@@ -218,7 +225,8 @@ const FestivalSidebarDecor: React.FC<FestivalSidebarDecorProps> = ({
   festival,
   isBlackTheme,
   reducedMotion,
-  collapsed,
+  collapsed = false,
+  variant = 'sidebar',
 }) => {
   const particleClass =
     festival.animationKind === 'snow'
@@ -231,7 +239,13 @@ const FestivalSidebarDecor: React.FC<FestivalSidebarDecorProps> = ({
       ? 'festival-particle-petals'
       : 'festival-particle-confetti';
 
-  const visibleParticles = collapsed ? PARTICLES.slice(0, 7) : PARTICLES;
+  const isScreen = variant === 'screen';
+  const visibleParticles = isScreen
+    ? PARTICLES
+    : collapsed
+    ? PARTICLES.slice(0, 5)
+    : PARTICLES.slice(0, 8);
+  const sizeScale = isScreen ? 1.35 : 1;
 
   return (
     <div
@@ -243,12 +257,13 @@ const FestivalSidebarDecor: React.FC<FestivalSidebarDecorProps> = ({
         className="absolute inset-0 transition-opacity duration-500"
         style={{
           background: isBlackTheme ? festival.sidebarBlackBgGradient : festival.sidebarBgGradient,
+          opacity: isScreen ? 0.72 : 1,
         }}
       />
 
       {/* Top curved crest / frost dome ridge */}
       <div className="absolute top-0 left-0 right-0 z-20">
-        {renderTopCrest(festival.crestType, collapsed)}
+        {renderTopCrest(festival.crestType, collapsed, variant)}
       </div>
 
       {/* Subtle ambient animated particles */}
@@ -260,6 +275,7 @@ const FestivalSidebarDecor: React.FC<FestivalSidebarDecorProps> = ({
             const isPetal = p.kind === 'petal' && festival.animationKind === 'petals';
             const isRising = festival.animationKind === 'sparks';
             const isTwinkle = festival.animationKind === 'twinkle';
+            const scaledSize = p.size * sizeScale;
             return (
               <span
                 key={idx}
@@ -271,15 +287,11 @@ const FestivalSidebarDecor: React.FC<FestivalSidebarDecorProps> = ({
                     : isRising
                     ? { bottom: '-8px' }
                     : { top: '-8px' }),
-                  width: `${isPetal ? p.size * 1.4 : p.size}px`,
-                  height: `${isPetal ? p.size * 0.85 : p.size}px`,
+                  width: `${isPetal ? scaledSize * 1.4 : scaledSize}px`,
+                  height: `${isPetal ? scaledSize * 0.85 : scaledSize}px`,
                   backgroundColor: color,
                   opacity: p.opacity,
                   borderRadius: isPetal ? '999px 2px 999px 2px' : isStar ? '1px' : '9999px',
-                  boxShadow:
-                    festival.animationKind === 'snow' || festival.animationKind === 'sparks' || isStar
-                      ? `0 0 ${Math.round(p.size * 2.4)}px ${color}`
-                      : undefined,
                   animationDuration: p.duration,
                   animationDelay: p.delay,
                 }}

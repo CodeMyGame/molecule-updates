@@ -481,8 +481,18 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
 
   // Filter and search states
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<number | 'all'>('all');
   const [dietaryFilter, setDietaryFilter] = useState<'all' | 'veg' | 'non-veg'>('all');
+
+  useEffect(() => {
+    if (!searchQuery) {
+      setDebouncedSearchQuery('');
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedSearchQuery(searchQuery), 120);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   // Modals
   const [wifiModalOpen, setWifiModalOpen] = useState(false);
@@ -684,7 +694,7 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
     const handleScroll = () => {
       setShowScrollTop(window.scrollY > 400);
     };
-    window.addEventListener('scroll', handleScroll);
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
@@ -699,8 +709,8 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
       if (dietaryFilter === 'veg' && !item.isVeg) return false;
       if (dietaryFilter === 'non-veg' && item.isVeg) return false;
 
-      if (searchQuery.trim().length > 0) {
-        const query = searchQuery.toLowerCase().trim();
+      if (debouncedSearchQuery.trim().length > 0) {
+        const query = debouncedSearchQuery.toLowerCase().trim();
         const matchName = item.name.toLowerCase().includes(query);
         const matchCode = item.shortCode?.toLowerCase().includes(query) ?? false;
         const matchCategory = item.categoryName?.toLowerCase().includes(query) ?? false;
@@ -710,7 +720,7 @@ const CustomerMenu: React.FC<CustomerMenuProps> = ({ initialData, previewMode = 
 
       return true;
     });
-  }, [data, selectedCategory, dietaryFilter, searchQuery]);
+  }, [data, selectedCategory, dietaryFilter, debouncedSearchQuery]);
 
   // Group items by category
   const categoriesWithItems = useMemo(() => {

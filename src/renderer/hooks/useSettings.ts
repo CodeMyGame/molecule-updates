@@ -81,9 +81,14 @@ export function useSettings(): UseSettingsReturn {
 
   const fetchSettings = useCallback(async (keys: string[]): Promise<void> => {
     try {
+      const entries = await Promise.all(
+        keys.map(async (key) => {
+          const val = await ipc<string>(window.electronAPI.settings.get(key));
+          return [key, val] as const;
+        })
+      );
       const results: Record<string, string> = {};
-      for (const key of keys) {
-        const val = await ipc<string>(window.electronAPI.settings.get(key));
+      for (const [key, val] of entries) {
         if (val !== null && val !== undefined) {
           results[key] = val;
         }

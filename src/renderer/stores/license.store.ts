@@ -9,12 +9,14 @@ interface LicenseState {
   activate: (key: string) => Promise<LicenseStatus>;
 }
 
-export const useLicenseStore = create<LicenseState>((set) => ({
+export const useLicenseStore = create<LicenseState>((set, get) => ({
   status: null,
   isLoading: false,
 
   fetch: async () => {
-    set({ isLoading: true });
+    if (get().status === null) {
+      set({ isLoading: true });
+    }
     try {
       const status = await ipc<LicenseStatus>(window.electronAPI.license.getStatus());
       set({ status, isLoading: false });

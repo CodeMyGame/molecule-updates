@@ -57,7 +57,7 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return parts;
 }
 
-const LightweightMarkdown: React.FC<{ content: string; showCursor?: boolean }> = ({
+const LightweightMarkdown: React.FC<{ content: string; showCursor?: boolean }> = React.memo(({
   content,
   showCursor = false,
 }) => {
@@ -140,7 +140,321 @@ const LightweightMarkdown: React.FC<{ content: string; showCursor?: boolean }> =
   }
 
   return <div className="space-y-1.5">{nodes}</div>;
-};
+});
+
+interface AssistantMessageCardProps {
+  msg: ReturnType<typeof useAssistantStore.getState>['messages'][number];
+  preferredLang: 'en' | 'hi';
+  isCurrentlyTyping: boolean;
+  copiedId: string | null;
+  currentPath: string;
+  onFinishTyping: (id: string) => void;
+  onToggleMessageLang: (id: string) => Promise<void>;
+  onCopyContent: (id: string, text: string) => void;
+  onNavigate: (route: string) => void;
+  onStartTour: () => void;
+  onConfirmAction: (id: string) => Promise<void>;
+  onCancelAction: (id: string) => void;
+  onAskQuestion: (q: string, path: string) => Promise<void>;
+  onSelectFlow: (id: string) => Promise<void>;
+  getSuggestionLabel: (flow: AssistantFlow, lang: 'en' | 'hi') => string;
+  onScrollTick: () => void;
+}
+
+const AssistantMessageCard: React.FC<AssistantMessageCardProps> = React.memo(({
+  msg,
+  preferredLang,
+  isCurrentlyTyping,
+  copiedId,
+  currentPath,
+  onFinishTyping,
+  onToggleMessageLang,
+  onCopyContent,
+  onNavigate,
+  onStartTour,
+  onConfirmAction,
+  onCancelAction,
+  onAskQuestion,
+  onSelectFlow,
+  getSuggestionLabel,
+  onScrollTick,
+}) => {
+  const [revealedChars, setRevealedChars] = useState<number>(0);
+
+  const msgLang = msg.lang ?? preferredLang;
+  const isHindi = msgLang === 'hi';
+  const rawText = isHindi && msg.hiText ? msg.hiText : msg.text;
+  const displayFlow = isHindi && msg.hindiFlow ? msg.hindiFlow : msg.flow;
+  const fullStreamTarget = displayFlow ? displayFlow.body : rawText || '';
+
+  useEffect(() => {
+    if (!isCurrentlyTyping) return;
+    if (!fullStreamTarget) {
+      onFinishTyping(msg.id);
+      return;
+    }
+
+    let current = 0;
+    setRevealedChars(0);
+    const total = fullStreamTarget.length;
+    const stepSize = Math.max(2, Math.ceil(total / 120));
+
+    const timer = window.setInterval(() => {
+      current = Math.min(total, current + stepSize);
+      setRevealedChars(current);
+      if (current >= total) {
+        window.clearInterval(timer);
+        onFinishTyping(msg.id);
+      }
+    }, 38);
+
+    return () => window.clearInterval(timer);
+  }, [isCurrentlyTyping, msg.id, fullStreamTarget, onFinishTyping]);
+
+  useEffect(() => {
+    if (isCurrentlyTyping) {
+      onScrollTick();
+    }
+  }, [isCurrentlyTyping, revealedChars, onScrollTick]);
+
+  if (msg.role === 'user') {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] px-3 py-2 rounded-2xl rounded-br-sm bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs font-medium shadow-xs">
+          {msg.text}
+        </div>
+      </div>
+    );
+  }
+
+  const streamedText =
+    isCurrentlyTyping && rawText && !displayFlow
+      ? rawText.slice(0, revealedChars)
+      : rawText;
+
+  const streamedBody =
+    isCurrentlyTyping && displayFlow
+      ? displayFlow.body.slice(0, revealedChars)
+      : displayFlow?.body;
+
+  return (
+    <div className="space-y-2">
+      {streamedText !== undefined && rawText && (
+        <div className="px-3 py-2.5 rounded-2xl rounded-bl-sm bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 text-xs text-gray-700 dark:text-gray-200 leading-relaxed shadow-xs space-y-1.5">
+          <p>
+            {streamedText}
+            {isCurrentlyTyping && !displayFlow && (
+              <span className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-purple-500 animate-pulse rounded-[1px]" />
+            )}
+          </p>
+          {isCurrentlyTyping && !displayFlow ? (
+            <button
+              type="button"
+              onClick={() => onFinishTyping(msg.id)}
+              className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 hover:underline"
+            >
+              {isHindi ? 'पूरा दिखाएँ ⏭' : 'Show Full Answer ⏭'}
+            </button>
+          ) : !isCurrentlyTyping ? (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {!msg.flow && msg.hiText && (
+                <button
+                  type="button"
+                  onClick={() => void onToggleMessageLang(msg.id)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-semibold transition-colors"
+                >
+                  <Languages size={11} />
+                  <span>{isHindi ? 'View in English' : 'हिंदी में देखें'}</span>
+                </button>
+              )}
+              {!msg.flow && rawText && (
+                <button
+                  type="button"
+                  onClick={() => onCopyContent(msg.id, rawText)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  {copiedId === msg.id ? (
+                    <>
+                      <Check size={11} className="text-emerald-600" />
+                      <span>{isHindi ? 'कॉपी हुआ' : 'Copied'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={11} />
+                      <span>{isHindi ? 'कॉपी' : 'Copy'}</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {msg.flow && displayFlow && (
+        <div className="rounded-2xl rounded-bl-sm bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="px-3 py-2 bg-gradient-to-r from-indigo-50/80 via-purple-50/70 to-fuchsia-50/60 dark:from-slate-800 dark:to-slate-800/80 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 block">
+                {displayFlow.module}
+              </span>
+              <h4 className="text-xs font-bold text-gray-900 dark:text-white leading-snug">
+                {displayFlow.title}
+              </h4>
+            </div>
+          </div>
+
+          <div className="p-3">
+            <LightweightMarkdown
+              content={streamedBody || ''}
+              showCursor={isCurrentlyTyping}
+            />
+
+            {!isCurrentlyTyping && msg.pendingAction && (
+              <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                {msg.actionStatus === 'pending' ? (
+                  <>
+                    <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-200">
+                      {isHindi ? msg.pendingAction.labelHi : msg.pendingAction.labelEn}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onCancelAction(msg.id)}
+                        className="px-2.5 py-1 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-100 text-[11px] font-semibold text-gray-700 dark:text-gray-200 transition-colors"
+                      >
+                        {isHindi ? 'रद्द करें' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onConfirmAction(msg.id)}
+                        className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition-colors shadow-xs"
+                      >
+                        <Check size={12} />
+                        <span>{isHindi ? 'पुष्टि करें (Confirm)' : 'Confirm'}</span>
+                      </button>
+                    </div>
+                  </>
+                ) : msg.actionStatus === 'executing' ? (
+                  <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400">
+                    {isHindi ? 'कार्रवाई की जा रही है...' : 'Running action...'}
+                  </span>
+                ) : msg.actionStatus === 'done' ? (
+                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <Check size={12} />
+                    {isHindi ? 'पूरा हुआ' : 'Confirmed'}
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-medium text-gray-400">
+                    {isHindi ? 'रद्द किया गया' : 'Cancelled'}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {isCurrentlyTyping ? (
+            <div className="px-3 py-2 bg-gray-50/80 dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => onFinishTyping(msg.id)}
+                className="px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 text-[11px] font-semibold hover:bg-purple-100 transition-colors"
+              >
+                {isHindi ? 'पूरा दिखाएँ ⏭' : 'Skip Typing ⏭'}
+              </button>
+            </div>
+          ) : (
+            <div className="px-3 py-2 bg-gray-50/80 dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => onNavigate(msg.flow!.route)}
+                  className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-[11px] font-semibold flex items-center gap-1 transition-all"
+                >
+                  <span>
+                    {isHindi ? 'खोलें' : 'Open'} {msg.flow.module.split('&')[0].trim()}
+                  </span>
+                  <ArrowUpRight size={12} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void onToggleMessageLang(msg.id)}
+                  className={`px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                    isHindi
+                      ? 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-slate-700 hover:bg-gray-200'
+                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100'
+                  }`}
+                  title={isHindi ? 'Switch this response to English' : 'इस जवाब को हिंदी में बदलें'}
+                >
+                  <Languages size={11} />
+                  <span>{isHindi ? 'English' : 'हिंदी में देखें'}</span>
+                </button>
+
+                {msg.flow.id === 'system-update-tour-whatsnew' && (
+                  <button
+                    type="button"
+                    onClick={onStartTour}
+                    className="px-2 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                  >
+                    <Sparkles size={11} />
+                    <span>{isHindi ? 'टूर शुरू करें' : 'Start Tour'}</span>
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onCopyContent(msg.id, `${displayFlow.title}\n\n${displayFlow.body}`)}
+                className="px-2 py-1 rounded-lg text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-200/70 dark:hover:bg-slate-800 flex items-center gap-1 transition-colors"
+                title="Copy steps"
+              >
+                {copiedId === msg.id ? (
+                  <>
+                    <Check size={11} className="text-emerald-600" />
+                    <span>{isHindi ? 'कॉपी हुआ' : 'Copied'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={11} />
+                    <span>{isHindi ? 'कॉपी' : 'Copy'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!isCurrentlyTyping &&
+        ((msg.quickQueries && msg.quickQueries.length > 0) ||
+          (msg.suggestions && msg.suggestions.length > 0)) && (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {msg.quickQueries?.map((qq) => (
+              <button
+                key={qq.query}
+                type="button"
+                onClick={() => void onAskQuestion(qq.query, currentPath)}
+                className="text-left px-2.5 py-1 rounded-full bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-950/60 dark:to-purple-950/60 border border-indigo-200 dark:border-indigo-700 hover:from-indigo-100 hover:to-purple-100 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 transition-colors"
+              >
+                ⚡ {isHindi ? qq.labelHi : qq.labelEn}
+              </button>
+            ))}
+            {msg.suggestions?.map((sug) => (
+              <button
+                key={sug.id}
+                type="button"
+                onClick={() => void onSelectFlow(sug.id)}
+                className="text-left px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-purple-200 dark:border-slate-700 hover:bg-purple-50 dark:hover:bg-slate-800 text-[11px] font-medium text-purple-700 dark:text-purple-300 transition-colors"
+              >
+                {getSuggestionLabel(sug, msgLang)}
+              </button>
+            ))}
+          </div>
+        )}
+    </div>
+  );
+});
 
 const AssistantDrawer: React.FC = () => {
   const location = useLocation();
@@ -173,10 +487,26 @@ const AssistantDrawer: React.FC = () => {
   const [viewMode, setViewMode] = useState<'chat' | 'browse'>('chat');
   const [browseFilter, setBrowseFilter] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [revealedChars, setRevealedChars] = useState<number>(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const userScrolledUpRef = useRef(false);
+  const scrollRafRef = useRef<number | null>(null);
+
+  const scheduleScrollToBottom = React.useCallback(() => {
+    if (userScrolledUpRef.current || scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      if (scrollRef.current && !userScrolledUpRef.current) {
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) window.cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
@@ -211,51 +541,11 @@ const AssistantDrawer: React.FC = () => {
     }
   }, [isThinking, typingMessageId]);
 
-  // Progressive "AI writing" stream for the newest assistant message
   useEffect(() => {
-    if (!typingMessageId) return;
-    const msg = messages.find((m) => m.id === typingMessageId);
-    if (!msg) {
-      finishTyping(typingMessageId);
-      return;
+    if (viewMode === 'chat') {
+      scheduleScrollToBottom();
     }
-
-    const msgLang = msg.lang ?? preferredLang;
-    const isHindi = msgLang === 'hi';
-    const fullFlow = isHindi && msg.hindiFlow ? msg.hindiFlow : msg.flow;
-    const fullText = fullFlow
-      ? fullFlow.body
-      : (isHindi && msg.hiText ? msg.hiText : msg.text) || '';
-
-    if (!fullText) {
-      finishTyping(typingMessageId);
-      return;
-    }
-
-    setRevealedChars(0);
-    const total = fullText.length;
-    const stepSize = Math.max(2, Math.ceil(total / 120));
-
-    const timer = window.setInterval(() => {
-      setRevealedChars((prev) => {
-        const next = prev + stepSize;
-        if (next >= total) {
-          window.clearInterval(timer);
-          finishTyping(typingMessageId);
-          return total;
-        }
-        return next;
-      });
-    }, 38);
-
-    return () => window.clearInterval(timer);
-  }, [typingMessageId, messages, preferredLang, finishTyping]);
-
-  useEffect(() => {
-    if (scrollRef.current && viewMode === 'chat' && !userScrolledUpRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages, isThinking, revealedChars, viewMode]);
+  }, [messages, isThinking, viewMode, scheduleScrollToBottom]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -269,6 +559,7 @@ const AssistantDrawer: React.FC = () => {
   }, [isOpen, closeAssistant]);
 
   const groupedFlows = useMemo(() => {
+    if (viewMode !== 'browse') return [];
     const q = browseFilter.trim().toLowerCase();
     const useHindi = preferredLang === 'hi' && hindiLoaded;
 
@@ -295,7 +586,13 @@ const AssistantDrawer: React.FC = () => {
       map.set(groupName, list);
     }
     return Array.from(map.entries());
-  }, [flows, browseFilter, preferredLang, hindiLoaded]);
+  }, [viewMode, flows, browseFilter, preferredLang, hindiLoaded]);
+
+  const handleStartTourFromAssistant = React.useCallback(() => {
+    closeAssistant();
+    navigate('/billing');
+    openTour(0);
+  }, [closeAssistant, navigate, openTour]);
 
   if (!isOpen) return null;
 
@@ -501,255 +798,27 @@ const AssistantDrawer: React.FC = () => {
               <div className="shimmer h-10 rounded-2xl w-2/3" />
             </div>
           ) : (
-            messages.map((msg) => {
-              if (msg.role === 'user') {
-                return (
-                  <div key={msg.id} className="flex justify-end">
-                    <div className="max-w-[85%] px-3 py-2 rounded-2xl rounded-br-sm bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs font-medium shadow-xs">
-                      {msg.text}
-                    </div>
-                  </div>
-                );
-              }
-
-              const msgLang = msg.lang ?? preferredLang;
-              const isHindi = msgLang === 'hi';
-              const isCurrentlyTyping = typingMessageId === msg.id;
-              const rawText = isHindi && msg.hiText ? msg.hiText : msg.text;
-              const displayFlow = isHindi && msg.hindiFlow ? msg.hindiFlow : msg.flow;
-
-              const streamedText =
-                isCurrentlyTyping && rawText && !displayFlow
-                  ? rawText.slice(0, revealedChars)
-                  : rawText;
-
-              const streamedBody =
-                isCurrentlyTyping && displayFlow
-                  ? displayFlow.body.slice(0, revealedChars)
-                  : displayFlow?.body;
-
-              return (
-                <div key={msg.id} className="space-y-2">
-                  {streamedText !== undefined && rawText && (
-                    <div className="px-3 py-2.5 rounded-2xl rounded-bl-sm bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 text-xs text-gray-700 dark:text-gray-200 leading-relaxed shadow-xs space-y-1.5">
-                      <p>
-                        {streamedText}
-                        {isCurrentlyTyping && !displayFlow && (
-                          <span className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-purple-500 animate-pulse rounded-[1px]" />
-                        )}
-                      </p>
-                      {isCurrentlyTyping && !displayFlow ? (
-                        <button
-                          type="button"
-                          onClick={() => finishTyping(msg.id)}
-                          className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 hover:underline"
-                        >
-                          {isHindi ? 'पूरा दिखाएँ ⏭' : 'Show Full Answer ⏭'}
-                        </button>
-                      ) : !isCurrentlyTyping ? (
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {!msg.flow && msg.hiText && (
-                            <button
-                              type="button"
-                              onClick={() => void toggleMessageLang(msg.id)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-semibold transition-colors"
-                            >
-                              <Languages size={11} />
-                              <span>{isHindi ? 'View in English' : 'हिंदी में देखें'}</span>
-                            </button>
-                          )}
-                          {!msg.flow && rawText && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyContent(msg.id, rawText)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
-                            >
-                              {copiedId === msg.id ? (
-                                <>
-                                  <Check size={11} className="text-emerald-600" />
-                                  <span>{isHindi ? 'कॉपी हुआ' : 'Copied'}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy size={11} />
-                                  <span>{isHindi ? 'कॉपी' : 'Copy'}</span>
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
-
-                  {msg.flow && displayFlow && (
-                    <div className="rounded-2xl rounded-bl-sm bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 shadow-xs overflow-hidden">
-                      <div className="px-3 py-2 bg-gradient-to-r from-indigo-50/80 via-purple-50/70 to-fuchsia-50/60 dark:from-slate-800 dark:to-slate-800/80 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 block">
-                            {displayFlow.module}
-                          </span>
-                          <h4 className="text-xs font-bold text-gray-900 dark:text-white leading-snug">
-                            {displayFlow.title}
-                          </h4>
-                        </div>
-                      </div>
-
-                      <div className="p-3">
-                        <LightweightMarkdown
-                          content={streamedBody || ''}
-                          showCursor={isCurrentlyTyping}
-                        />
-
-                        {!isCurrentlyTyping && msg.pendingAction && (
-                          <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
-                            {msg.actionStatus === 'pending' ? (
-                              <>
-                                <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-200">
-                                  {isHindi ? msg.pendingAction.labelHi : msg.pendingAction.labelEn}
-                                </span>
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => cancelPendingAction(msg.id)}
-                                    className="px-2.5 py-1 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-100 text-[11px] font-semibold text-gray-700 dark:text-gray-200 transition-colors"
-                                  >
-                                    {isHindi ? 'रद्द करें' : 'Cancel'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void confirmPendingAction(msg.id)}
-                                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition-colors shadow-xs"
-                                  >
-                                    <Check size={12} />
-                                    <span>{isHindi ? 'पुष्टि करें (Confirm)' : 'Confirm'}</span>
-                                  </button>
-                                </div>
-                              </>
-                            ) : msg.actionStatus === 'executing' ? (
-                              <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400">
-                                {isHindi ? 'कार्रवाई की जा रही है...' : 'Running action...'}
-                              </span>
-                            ) : msg.actionStatus === 'done' ? (
-                              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                                <Check size={12} />
-                                {isHindi ? 'पूरा हुआ' : 'Confirmed'}
-                              </span>
-                            ) : (
-                              <span className="text-[11px] font-medium text-gray-400">
-                                {isHindi ? 'रद्द किया गया' : 'Cancelled'}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {isCurrentlyTyping ? (
-                        <div className="px-3 py-2 bg-gray-50/80 dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center justify-end">
-                          <button
-                            type="button"
-                            onClick={() => finishTyping(msg.id)}
-                            className="px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 text-[11px] font-semibold hover:bg-purple-100 transition-colors"
-                          >
-                            {isHindi ? 'पूरा दिखाएँ ⏭' : 'Skip Typing ⏭'}
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="px-3 py-2 bg-gray-50/80 dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between gap-1.5 flex-wrap">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => handleNavigate(msg.flow!.route)}
-                              className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-[11px] font-semibold flex items-center gap-1 transition-all"
-                            >
-                              <span>
-                                {isHindi ? 'खोलें' : 'Open'} {msg.flow.module.split('&')[0].trim()}
-                              </span>
-                              <ArrowUpRight size={12} />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => void toggleMessageLang(msg.id)}
-                              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-colors ${
-                                isHindi
-                                  ? 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-slate-700 hover:bg-gray-200'
-                                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100'
-                              }`}
-                              title={isHindi ? 'Switch this response to English' : 'इस जवाब को हिंदी में बदलें'}
-                            >
-                              <Languages size={11} />
-                              <span>{isHindi ? 'English' : 'हिंदी में देखें'}</span>
-                            </button>
-
-                            {msg.flow.id === 'system-update-tour-whatsnew' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  closeAssistant();
-                                  navigate('/billing');
-                                  openTour(0);
-                                }}
-                                className="px-2 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-[11px] font-semibold flex items-center gap-1 transition-colors"
-                              >
-                                <Sparkles size={11} />
-                                <span>{isHindi ? 'टूर शुरू करें' : 'Start Tour'}</span>
-                              </button>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => handleCopyContent(msg.id, `${displayFlow.title}\n\n${displayFlow.body}`)}
-                            className="px-2 py-1 rounded-lg text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-200/70 dark:hover:bg-slate-800 flex items-center gap-1 transition-colors"
-                            title="Copy steps"
-                          >
-                            {copiedId === msg.id ? (
-                              <>
-                                <Check size={11} className="text-emerald-600" />
-                                <span>{isHindi ? 'कॉपी हुआ' : 'Copied'}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy size={11} />
-                                <span>{isHindi ? 'कॉपी' : 'Copy'}</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {!isCurrentlyTyping &&
-                    ((msg.quickQueries && msg.quickQueries.length > 0) ||
-                      (msg.suggestions && msg.suggestions.length > 0)) && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {msg.quickQueries?.map((qq) => (
-                          <button
-                            key={qq.query}
-                            type="button"
-                            onClick={() => void askQuestion(qq.query, location.pathname)}
-                            className="text-left px-2.5 py-1 rounded-full bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-950/60 dark:to-purple-950/60 border border-indigo-200 dark:border-indigo-700 hover:from-indigo-100 hover:to-purple-100 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 transition-colors"
-                          >
-                            ⚡ {isHindi ? qq.labelHi : qq.labelEn}
-                          </button>
-                        ))}
-                        {msg.suggestions?.map((sug) => (
-                          <button
-                            key={sug.id}
-                            type="button"
-                            onClick={() => void selectFlow(sug.id)}
-                            className="text-left px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-purple-200 dark:border-slate-700 hover:bg-purple-50 dark:hover:bg-slate-800 text-[11px] font-medium text-purple-700 dark:text-purple-300 transition-colors"
-                          >
-                            {getSuggestionLabel(sug, msgLang)}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                </div>
-              );
-            })
+            messages.map((msg) => (
+              <AssistantMessageCard
+                key={msg.id}
+                msg={msg}
+                preferredLang={preferredLang}
+                isCurrentlyTyping={typingMessageId === msg.id}
+                copiedId={copiedId}
+                currentPath={location.pathname}
+                onFinishTyping={finishTyping}
+                onToggleMessageLang={toggleMessageLang}
+                onCopyContent={handleCopyContent}
+                onNavigate={handleNavigate}
+                onStartTour={handleStartTourFromAssistant}
+                onConfirmAction={confirmPendingAction}
+                onCancelAction={cancelPendingAction}
+                onAskQuestion={askQuestion}
+                onSelectFlow={selectFlow}
+                getSuggestionLabel={getSuggestionLabel}
+                onScrollTick={scheduleScrollToBottom}
+              />
+            ))
           )}
 
           {/* Waving 3-dots thinking indicator */}

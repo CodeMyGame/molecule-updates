@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { ipc } from '../lib/ipc';
 import type { Customer, LoyaltyTransaction } from '../../shared/types/customer.types';
 
@@ -37,6 +37,16 @@ export function useCustomers(): UseCustomersReturn {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+
+  useEffect(() => {
+    if (!searchQuery) {
+      setDebouncedQuery('');
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedQuery(searchQuery), 150);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   const fetchCustomers = useCallback(async () => {
     setLoading(true);
@@ -55,15 +65,16 @@ export function useCustomers(): UseCustomersReturn {
     fetchCustomers();
   }, [fetchCustomers]);
 
-  const filteredCustomers = customers.filter((c) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      c.name.toLowerCase().includes(q) ||
-      (c.phone && c.phone.includes(q)) ||
-      (c.email && c.email.toLowerCase().includes(q))
+  const filteredCustomers = useMemo(() => {
+    const q = debouncedQuery.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.phone && c.phone.includes(q)) ||
+        (c.email && c.email.toLowerCase().includes(q))
     );
-  });
+  }, [customers, debouncedQuery]);
 
   const createCustomer = useCallback(
     async (data: CreateCustomerDTO): Promise<Customer> => {

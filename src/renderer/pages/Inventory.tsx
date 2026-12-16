@@ -1020,12 +1020,31 @@ const RecipesTab: React.FC<RecipesTabProps> = ({
   const { t } = useTranslation();
   const [internalSelectedId, setInternalSelectedId] = useState<number | null>(null);
   const [recipeMenuSearch, setRecipeMenuSearch] = useState('');
+  const [debouncedRecipeSearch, setDebouncedRecipeSearch] = useState('');
+
+  useEffect(() => {
+    if (!recipeMenuSearch) {
+      setDebouncedRecipeSearch('');
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedRecipeSearch(recipeMenuSearch), 120);
+    return () => window.clearTimeout(timer);
+  }, [recipeMenuSearch]);
+
+  const recipeMenuItemIdSet = useMemo(() => {
+    const set = new Set<number>();
+    for (const r of recipes) {
+      const mId = r.menuItemId ?? (r as any).menu_item_id;
+      if (mId != null) set.add(mId);
+    }
+    return set;
+  }, [recipes]);
 
   const filteredMenuItems = useMemo(() => {
-    if (!recipeMenuSearch.trim()) return items;
-    const q = recipeMenuSearch.toLowerCase();
+    if (!debouncedRecipeSearch.trim()) return items;
+    const q = debouncedRecipeSearch.toLowerCase();
     return items.filter((i) => i.name.toLowerCase().includes(q));
-  }, [items, recipeMenuSearch]);
+  }, [items, debouncedRecipeSearch]);
 
   const menuScroll = useInfiniteScroll(filteredMenuItems, { pageSize: 30 });
 
@@ -1096,7 +1115,7 @@ const RecipesTab: React.FC<RecipesTabProps> = ({
         )}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 divide-y divide-gray-100 dark:divide-slate-800 max-h-[600px] overflow-y-auto shadow-2xs">
           {menuScroll.visibleItems.map((item) => {
-            const hasRecipe = recipes.some((r) => (r.menuItemId ?? (r as any).menu_item_id) === item.id);
+            const hasRecipe = recipeMenuItemIdSet.has(item.id);
             return (
               <button
                 key={item.id}
@@ -1377,22 +1396,23 @@ const ConsumptionTab: React.FC<ConsumptionTabProps> = ({ getItemStockConsumption
     return { totalCost, totalPortions, uniqueIngredients, topDish, topCost };
   }, [filteredRecords]);
 
-  // Grouping: By Menu Item (Which menu item consumed how many stock)
+  // Grouping: By Menu Item (computed only when 'item' view is active, O(N) via nested Map)
   const itemGroups = useMemo(() => {
+    if (view !== 'item') return [];
     const map = new Map<string, {
       menuItemId?: number;
       menuItemName: string;
       categoryName: string;
       portionsSold: number;
       totalCost: number;
-      ingredients: {
+      ingMap: Map<number, {
         inventoryItemId: number;
         ingredientName: string;
         unit: string;
         quantityConsumed: number;
         costPerUnit: number;
         totalCost: number;
-      }[];
+      }>;
       ordersCount: number;
     }>();
 
@@ -1406,7 +1426,7 @@ const ConsumptionTab: React.FC<ConsumptionTabProps> = ({ getItemStockConsumption
           categoryName: r.categoryName,
           portionsSold: 0,
           totalCost: 0,
-          ingredients: [],
+          ingMap: new Map(),
           ordersCount: 0,
         };
         map.set(key, g);
@@ -1415,12 +1435,12 @@ const ConsumptionTab: React.FC<ConsumptionTabProps> = ({ getItemStockConsumption
       g.portionsSold += (r.portionsSold || 1);
       g.ordersCount += 1;
 
-      const ing = g.ingredients.find((i) => i.inventoryItemId === r.inventoryItemId);
+      const ing = g.ingMap.get(r.inventoryItemId);
       if (ing) {
         ing.quantityConsumed += r.quantityConsumed;
         ing.totalCost += r.totalCost;
       } else {
-        g.ingredients.push({
+        g.ingMap.set(r.inventoryItemId, {
           inventoryItemId: r.inventoryItemId,
           ingredientName: r.ingredientName,
           unit: r.unit,
@@ -1430,22 +1450,25 @@ const ConsumptionTab: React.FC<ConsumptionTabProps> = ({ getItemStockConsumption
         });
       }
     }
-    return Array.from(map.values()).sort((a, b) => b.totalCost - a.totalCost);
-  }, [filteredRecords]);
+    return Array.from(map.values())
+      .map(({ ingMap, ...rest }) => ({ ...rest, ingredients: Array.from(ingMap.values()) }))
+      .sort((a, b) => b.totalCost - a.totalCost);
+  }, [filteredRecords, view]);
 
-  // Grouping: Date-Wise
+  // Grouping: Date-Wise (computed only when 'date' view is active)
   const dateGroups = useMemo(() => {
+    if (view !== 'date') return [];
     const map = new Map<string, {
       date: string;
       totalCost: number;
       totalPortions: number;
-      dishes: {
+      dishMap: Map<string, {
         menuItemName: string;
         categoryName: string;
         portionsSold: number;
         cost: number;
-        ingredients: { name: string; qty: number; unit: string; cost: number }[];
-      }[];
+        ingMap: Map<string, { name: string; qty: number; unit: string; cost: number }>;
+      }>;
     }>();
 
     for (const r of filteredRecords) {
@@ -1456,33 +1479,33 @@ const ConsumptionTab: React.FC<ConsumptionTabProps> = ({ getItemStockConsumption
           date: d,
           totalCost: 0,
           totalPortions: 0,
-          dishes: [],
+          dishMap: new Map(),
         };
         map.set(d, g);
       }
       g.totalCost += r.totalCost;
       g.totalPortions += (r.portionsSold || 1);
 
-      let dDish = g.dishes.find((item) => item.menuItemName === r.menuItemName);
+      let dDish = g.dishMap.get(r.menuItemName);
       if (!dDish) {
         dDish = {
           menuItemName: r.menuItemName,
           categoryName: r.categoryName,
           portionsSold: 0,
           cost: 0,
-          ingredients: [],
+          ingMap: new Map(),
         };
-        g.dishes.push(dDish);
+        g.dishMap.set(r.menuItemName, dDish);
       }
       dDish.portionsSold += (r.portionsSold || 1);
       dDish.cost += r.totalCost;
 
-      const dIng = dDish.ingredients.find((i) => i.name === r.ingredientName);
+      const dIng = dDish.ingMap.get(r.ingredientName);
       if (dIng) {
         dIng.qty += r.quantityConsumed;
         dIng.cost += r.totalCost;
       } else {
-        dDish.ingredients.push({
+        dDish.ingMap.set(r.ingredientName, {
           name: r.ingredientName,
           qty: r.quantityConsumed,
           unit: r.unit,
@@ -1490,11 +1513,20 @@ const ConsumptionTab: React.FC<ConsumptionTabProps> = ({ getItemStockConsumption
         });
       }
     }
-    return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
-  }, [filteredRecords]);
+    return Array.from(map.values())
+      .map(({ dishMap, ...rest }) => ({
+        ...rest,
+        dishes: Array.from(dishMap.values()).map(({ ingMap, ...dRest }) => ({
+          ...dRest,
+          ingredients: Array.from(ingMap.values()),
+        })),
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [filteredRecords, view]);
 
-  // Grouping: By Ingredient
+  // Grouping: By Ingredient (computed only when 'ingredient' view is active)
   const ingredientGroups = useMemo(() => {
+    if (view !== 'ingredient') return [];
     const map = new Map<number, {
       inventoryItemId: number;
       ingredientName: string;
@@ -1502,12 +1534,12 @@ const ConsumptionTab: React.FC<ConsumptionTabProps> = ({ getItemStockConsumption
       costPerUnit: number;
       totalQuantity: number;
       totalCost: number;
-      dishes: {
+      dishMap: Map<string, {
         menuItemName: string;
         categoryName: string;
         quantity: number;
         cost: number;
-      }[];
+      }>;
     }>();
 
     for (const r of filteredRecords) {
@@ -1520,19 +1552,19 @@ const ConsumptionTab: React.FC<ConsumptionTabProps> = ({ getItemStockConsumption
           costPerUnit: r.costPerUnit,
           totalQuantity: 0,
           totalCost: 0,
-          dishes: [],
+          dishMap: new Map(),
         };
         map.set(r.inventoryItemId, g);
       }
       g.totalQuantity += r.quantityConsumed;
       g.totalCost += r.totalCost;
 
-      const d = g.dishes.find((item) => item.menuItemName === r.menuItemName);
+      const d = g.dishMap.get(r.menuItemName);
       if (d) {
         d.quantity += r.quantityConsumed;
         d.cost += r.totalCost;
       } else {
-        g.dishes.push({
+        g.dishMap.set(r.menuItemName, {
           menuItemName: r.menuItemName,
           categoryName: r.categoryName,
           quantity: r.quantityConsumed,
@@ -1540,8 +1572,10 @@ const ConsumptionTab: React.FC<ConsumptionTabProps> = ({ getItemStockConsumption
         });
       }
     }
-    return Array.from(map.values()).sort((a, b) => b.totalCost - a.totalCost);
-  }, [filteredRecords]);
+    return Array.from(map.values())
+      .map(({ dishMap, ...rest }) => ({ ...rest, dishes: Array.from(dishMap.values()) }))
+      .sort((a, b) => b.totalCost - a.totalCost);
+  }, [filteredRecords, view]);
 
   // Infinite scroll pagination for grouped consumption views
   const itemScroll = useInfiniteScroll(itemGroups, { pageSize: 30 });

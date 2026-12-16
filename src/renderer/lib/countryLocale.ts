@@ -139,29 +139,42 @@ export function inferCountryFromLanguage(lang: string): CountryId {
 }
 
 const STORAGE_COUNTRY = 'app_country';
+let cachedCountryId: CountryId | null = null;
 
 export function readStoredCountryId(): CountryId {
+  if (cachedCountryId !== null) return cachedCountryId;
   try {
     const raw = localStorage.getItem(STORAGE_COUNTRY);
-    if (raw && raw in BY_ID) return raw as CountryId;
+    if (raw && raw in BY_ID) {
+      cachedCountryId = raw as CountryId;
+      return cachedCountryId;
+    }
   } catch {
     /* ignore */
   }
-  return 'in';
+  cachedCountryId = 'in';
+  return cachedCountryId;
 }
 
 /** Call once on app init before reading country (i18n bootstrap). */
 export function ensureCountrySeedFromLanguage(): void {
   try {
-    if (localStorage.getItem(STORAGE_COUNTRY)) return;
+    const existing = localStorage.getItem(STORAGE_COUNTRY);
+    if (existing && existing in BY_ID) {
+      cachedCountryId = existing as CountryId;
+      return;
+    }
     const lang = localStorage.getItem('app_language') ?? 'en';
-    localStorage.setItem(STORAGE_COUNTRY, inferCountryFromLanguage(lang));
+    const inferred = inferCountryFromLanguage(lang);
+    cachedCountryId = inferred;
+    localStorage.setItem(STORAGE_COUNTRY, inferred);
   } catch {
     /* ignore */
   }
 }
 
 export function writeStoredCountryId(id: CountryId): void {
+  cachedCountryId = id;
   try {
     localStorage.setItem(STORAGE_COUNTRY, id);
   } catch {

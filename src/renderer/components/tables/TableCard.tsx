@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Clock, Pin, Pause, Check, GripVertical } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { currencySymbolForLanguage } from '../../lib/currencyLocale';
-import { useSharedTicker } from '../../hooks/useSharedTimer';
+import { useSharedMinuteTicker } from '../../hooks/useSharedTimer';
 import { TableStatus } from '../../../shared/enums';
 import type { Table } from '../../../shared/types/table.types';
 
@@ -87,7 +87,7 @@ const TableCard: React.FC<TableCardProps> = ({
   kotBadge,
 }) => {
   const { t, i18n } = useTranslation();
-  const now = useSharedTicker();
+  const now = useSharedMinuteTicker();
 
   const formatPaise = (paise: number) =>
     `${currencySymbolForLanguage(i18n.language)}${(paise / 100).toFixed(0)}`;
@@ -277,4 +277,4 @@ const TableCard: React.FC<TableCardProps> = ({
   );
 };
 
-export default TableCard;
+export default React.memo(TableCard);

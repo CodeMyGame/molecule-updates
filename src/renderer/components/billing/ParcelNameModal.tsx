@@ -151,7 +151,7 @@ export const ParcelNameModal: React.FC<ParcelNameModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 backdrop-blur-[1.5px] p-4 animate-fade-in"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 animate-fade-in"
       onClick={onClose}
       onKeyDown={handleKeyDown}
     >

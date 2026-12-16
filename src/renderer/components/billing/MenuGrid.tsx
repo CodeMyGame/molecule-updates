@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, CircleDot, Loader2, TrendingUp, Star, Plus, Settings, Pencil, Trash2, Pin, Package, Infinity as InfinityIcon, RefreshCw } from 'lucide-react';
 import type { MenuCategory, MenuItem, Variation, Addon, AddonGroup } from '../../hooks/useMenu';
@@ -651,6 +651,30 @@ const MenuGrid: React.FC<MenuGridProps> = ({
     });
   }, []);
 
+  const itemById = useMemo(() => {
+    const m = new Map<number, MenuItem>();
+    for (const it of items) m.set(it.id, it);
+    return m;
+  }, [items]);
+
+  const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  const displayItems = useMemo(() => {
+    let list = showFavorites
+      ? favoriteIds
+          .map((id) => itemById.get(id))
+          .filter((i): i is MenuItem => i !== undefined)
+      : showTopSelling
+      ? topSellingIds
+          .map((id) => itemById.get(id))
+          .filter((i): i is MenuItem => i !== undefined)
+      : items;
+
+    if (vegFilter === 'veg') list = list.filter((i) => i.isVeg);
+    else if (vegFilter === 'nonveg') list = list.filter((i) => !i.isVeg);
+    return list;
+  }, [items, itemById, showFavorites, favoriteIds, showTopSelling, topSellingIds, vegFilter]);
+
   return (
     <div className="flex h-full relative">
       {/* Category sidebar */}
@@ -829,18 +853,6 @@ const MenuGrid: React.FC<MenuGridProps> = ({
         {/* Item grid */}
         <div className={`flex-1 overflow-y-auto ${compact ? 'px-3 pb-3' : 'px-4 pb-4'}`}>
         {(() => {
-          let displayItems = showFavorites
-            ? favoriteIds
-                .map((id) => items.find((i) => i.id === id))
-                .filter((i): i is MenuItem => i !== undefined)
-            : showTopSelling
-            ? topSellingIds
-                .map((id) => items.find((i) => i.id === id))
-                .filter((i): i is MenuItem => i !== undefined)
-            : items;
-
-          if (vegFilter === 'veg') displayItems = displayItems.filter((i) => i.isVeg);
-          else if (vegFilter === 'nonveg') displayItems = displayItems.filter((i) => !i.isVeg);
 
           if (loading) {
             return (
@@ -898,10 +910,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
           }
           if (viewMode === 'list') {
             return (
-              <div
-                key={`list-${selectedCategoryId ?? 'all'}-${showFavorites}-${showTopSelling}`}
-                className="columns-2 xl:columns-3 2xl:columns-4 gap-1 menu-grid-enter"
-              >
+              <div className="columns-2 xl:columns-3 2xl:columns-4 gap-1">
                 {displayItems.map((item) => {
                   const isOutOfStock = isItemOutOfStock(item);
                   const isAvailable = !isOutOfStock;
@@ -958,9 +967,9 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                       )}
                       <span
                         onClick={(e) => toggleFavorite(e, item.id)}
-                        className={`flex-shrink-0 p-1.5 -m-1 cursor-pointer transition-colors ${favoriteIds.includes(item.id) ? 'text-amber-400' : 'text-gray-300 dark:text-gray-600 hover:text-amber-300 dark:hover:text-amber-400'}`}
+                        className={`flex-shrink-0 p-1.5 -m-1 cursor-pointer transition-colors ${favoriteIdSet.has(item.id) ? 'text-amber-400' : 'text-gray-300 dark:text-gray-600 hover:text-amber-300 dark:hover:text-amber-400'}`}
                       >
-                        <Star size={12} fill={favoriteIds.includes(item.id) ? 'currentColor' : 'none'} />
+                        <Star size={12} fill={favoriteIdSet.has(item.id) ? 'currentColor' : 'none'} />
                       </span>
                       {loadingItem === item.id && (
                         <Loader2 size={12} className="flex-shrink-0 text-blue-500 animate-spin" />
@@ -973,8 +982,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
           }
           return (
           <div
-            key={`grid-${selectedCategoryId ?? 'all'}-${showFavorites}-${showTopSelling}`}
-            className={`grid menu-grid-enter ${compact ? 'grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-1.5' : 'grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2'}`}
+            className={`grid ${compact ? 'grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-1.5' : 'grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2'}`}
           >
             {displayItems.map((item) => {
               const isOutOfStock = isItemOutOfStock(item);
@@ -1035,7 +1043,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                   <span
                     className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold leading-none mt-1 ${
                       isLowStock
-                        ? 'bg-red-600 text-white animate-pulse'
+                        ? 'bg-red-600 text-white'
                         : 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
                     }`}
                   >
@@ -1051,9 +1059,9 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                   ) : <span />}
                   <span
                     onClick={(e) => toggleFavorite(e, item.id)}
-                    className={`p-1.5 -m-1.5 cursor-pointer transition-colors ${favoriteIds.includes(item.id) ? 'text-amber-400' : 'text-gray-300 dark:text-gray-600 hover:text-amber-300 dark:hover:text-amber-400'}`}
+                    className={`p-1.5 -m-1.5 cursor-pointer transition-colors ${favoriteIdSet.has(item.id) ? 'text-amber-400' : 'text-gray-300 dark:text-gray-600 hover:text-amber-300 dark:hover:text-amber-400'}`}
                   >
-                    <Star size={compact ? 11 : 13} fill={favoriteIds.includes(item.id) ? 'currentColor' : 'none'} />
+                    <Star size={compact ? 11 : 13} fill={favoriteIdSet.has(item.id) ? 'currentColor' : 'none'} />
                   </span>
                 </div>
 
@@ -1614,7 +1622,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Delete Item Confirmation */}
       {deleteItemConfirm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setDeleteItemConfirm(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setDeleteItemConfirm(null)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-2">{t('menuEdit.deleteItem')}</h3>
             <p className="text-sm text-gray-600 mb-4">
@@ -1644,7 +1652,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Delete Category Confirmation */}
       {deleteCategoryConfirm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setDeleteCategoryConfirm(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setDeleteCategoryConfirm(null)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-2">{t('menuEdit.deleteCategory')}</h3>
             <p className="text-sm text-gray-600 mb-4">
@@ -1684,7 +1692,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Rename Category Dialog */}
       {editCategoryDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditCategoryDialog(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setEditCategoryDialog(null)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('menuEdit.renameCategoryTitle')}</h3>
             <input
@@ -1711,7 +1719,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Edit Price Dialog */}
       {editPriceItem && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditPriceItem(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setEditPriceItem(null)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-1">{t('menuEdit.editPrice')}</h3>
             <p className="text-xs text-gray-500 mb-4">{editPriceItem.name}</p>
@@ -1744,7 +1752,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Edit Stock Dialog */}
       {editStockItem && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setEditStockItem(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setEditStockItem(null)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-1">{t('menu.editStock', 'Edit Stock')}</h3>
             <p className="text-xs text-gray-500 mb-3">{editStockItem.name}</p>
@@ -1832,7 +1840,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Add Category Dialog */}
       {showAddCategoryDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowAddCategoryDialog(false)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setShowAddCategoryDialog(false)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-72 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('menuEdit.addCategory')}</h3>
             <input
@@ -1862,7 +1870,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
 
       {/* Quick Add Item Dialog */}
       {showAddItemDialog && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] animate-fade-in" onClick={() => setShowAddItemDialog(false)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 animate-fade-in" onClick={() => setShowAddItemDialog(false)}>
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-80 p-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-gray-900 mb-4">{t('menuEdit.addMenuItem')}</h3>
             <div className="space-y-3">
@@ -1977,4 +1985,4 @@ const MenuGrid: React.FC<MenuGridProps> = ({
   );
 };
 
-export default MenuGrid;
+export default React.memo(MenuGrid);

@@ -363,4 +363,4 @@ const KOTCard: React.FC<KOTCardProps> = ({ kot, onUpdateStatus, isFresh = false,
   );
 };
 
-export default KOTCard;
+export default React.memo(KOTCard);

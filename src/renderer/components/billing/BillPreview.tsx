@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { Printer } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -129,41 +129,29 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
       setBillTimestamp(new Date().toISOString());
     }
 
-    ipc<string | null>(window.electronAPI.settings.get('bill_item_style'))
-      .then((val) => { if (val) setBillItemStyle(val); })
-      .catch(() => {});
-
-    ipc<string | null>(window.electronAPI.settings.get('bill_layout'))
-      .then((val) => setBillLayout(mergeLayout(val, BILL_FIELD_DEFS)))
-      .catch(() => {});
-
-    ipc<string | null>(window.electronAPI.settings.get('dynamic_qr_bill'))
-      .then((val) => setDynamicQrEnabled(val === 'true'))
-      .catch(() => {});
-
-    ipc<string | null>(window.electronAPI.settings.get('upi_id'))
-      .then((val) => { if (val) setUpiId(val.trim()); })
-      .catch(() => {});
-
-    ipc<string | null>(window.electronAPI.settings.get('upi_payee_name'))
-      .then((val) => { if (val) setUpiPayeeName(val.trim()); })
-      .catch(() => {});
-
-    ipc<string | null>(window.electronAPI.settings.get('qr_style'))
-      .then((val) => { if (val) setQrStyle(val as QrStyle); })
-      .catch(() => {});
-
     Promise.all([
+      ipc<string | null>(window.electronAPI.settings.get('bill_item_style')),
+      ipc<string | null>(window.electronAPI.settings.get('bill_layout')),
+      ipc<string | null>(window.electronAPI.settings.get('dynamic_qr_bill')),
+      ipc<string | null>(window.electronAPI.settings.get('upi_id')),
+      ipc<string | null>(window.electronAPI.settings.get('upi_payee_name')),
+      ipc<string | null>(window.electronAPI.settings.get('qr_style')),
       ipc<string | null>(window.electronAPI.settings.get('paper_width')),
       ipc<string | null>(window.electronAPI.settings.get('print_mode')),
       ipc<string | null>(window.electronAPI.settings.get('bill_font_size')),
-    ]).then(([paperVal, savedPrintMode, fontSize]) => {
+    ]).then(([itemStyle, layoutVal, dynQr, upiVal, payeeVal, qrStyleVal, paperVal, savedPrintMode, fontSize]) => {
+      if (itemStyle) setBillItemStyle(itemStyle);
+      setBillLayout(mergeLayout(layoutVal, BILL_FIELD_DEFS));
+      setDynamicQrEnabled(dynQr === 'true');
+      if (upiVal) setUpiId(upiVal.trim());
+      if (payeeVal) setUpiPayeeName(payeeVal.trim());
+      if (qrStyleVal) setQrStyle(qrStyleVal as QrStyle);
       const mode = normalizePrintMode(savedPrintMode);
       setPrintMode(mode);
       setPrintLineWidth(computePrintLineWidth(paperVal, mode, fontSize));
       setRasterWordWrap(mode === 'raster' && !!fontSize && fontSize !== 'small');
     }).catch(() => {});
-  }, [isOpen, orderType, selectedTableId]);
+  }, [isOpen, orderId, orderType, selectedTableId]);
 
   // Display value for the table field: only for dine_in, prefer table name, fall back to id.
   const tableDisplay = orderType === 'dine_in' ? (tableName ?? (selectedTableId != null ? `#${selectedTableId}` : null)) : null;
@@ -206,20 +194,27 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
 
   // ── group cart items ────────────────────────────────────────────────────────
   type BillGroup = { item: typeof cart[number]; quantity: number; total: number };
-  const billGroups: BillGroup[] = [];
-  for (const item of cart) {
-    const addonKey = [...item.addons.map((a) => a.id)].sort((a, b) => a - b).join(',');
-    const noteKey = (item.notes ?? '').trim();
-    const variationKey = item.variation?.id ?? 'none';
-    const itemKey = item.menuItem.id === 0 ? `temp:${item.menuItem.name}:${item.unitPrice}` : String(item.menuItem.id);
-    const key = `${itemKey}|${variationKey}|${addonKey}|${noteKey}`;
-    const existing = billGroups.find((g) => {
-      const gItemKey = g.item.menuItem.id === 0 ? `temp:${g.item.menuItem.name}:${g.item.unitPrice}` : String(g.item.menuItem.id);
-      return `${gItemKey}|${g.item.variation?.id ?? 'none'}|${[...g.item.addons.map((a) => a.id)].sort((a, b) => a - b).join(',')}|${(g.item.notes ?? '').trim()}` === key;
-    });
-    if (existing) { existing.quantity += item.quantity; existing.total += item.total; }
-    else billGroups.push({ item, quantity: item.quantity, total: item.total });
-  }
+  const billGroups = useMemo<BillGroup[]>(() => {
+    const groups: BillGroup[] = [];
+    const groupMap = new Map<string, BillGroup>();
+    for (const item of cart) {
+      const addonKey = item.addons.length > 0 ? [...item.addons.map((a) => a.id)].sort((a, b) => a - b).join(',') : '';
+      const noteKey = (item.notes ?? '').trim();
+      const variationKey = item.variation?.id ?? 'none';
+      const itemKey = item.menuItem.id === 0 ? `temp:${item.menuItem.name}:${item.unitPrice}` : String(item.menuItem.id);
+      const key = `${itemKey}|${variationKey}|${addonKey}|${noteKey}`;
+      const existing = groupMap.get(key);
+      if (existing) {
+        existing.quantity += item.quantity;
+        existing.total += item.total;
+      } else {
+        const g: BillGroup = { item, quantity: item.quantity, total: item.total };
+        groupMap.set(key, g);
+        groups.push(g);
+      }
+    }
+    return groups;
+  }, [cart]);
 
   // ── labels + model shared with the raster renderer and styled preview ──────────
   const billLabels = (): Record<string, string> => ({
@@ -475,7 +470,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
     const label = cfg.label ?? model.labels[cfg.id] ?? '';
     switch (cfg.id) {
       case 'logo':
-        return logoDataUrl ? <img src={logoDataUrl} alt="" className="max-h-14 max-w-[120px] object-contain mx-auto" /> : null;
+        return logoDataUrl ? <img src={logoDataUrl} alt="" decoding="async" className="max-h-14 max-w-[120px] object-contain mx-auto" /> : null;
       case 'name':
         return <p className="font-bold text-sm text-gray-900 tracking-wide text-center">{model.name.toUpperCase()}</p>;
       case 'address':
@@ -537,7 +532,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
               <p className="text-[10px] font-bold text-gray-800 tracking-wider mb-1">
                 {label || t('bill.scanAndPayUpi')}
               </p>
-              <img src={previewQrDataUrl} alt="UPI QR" className="w-28 h-28 mx-auto" />
+              <img src={previewQrDataUrl} alt="UPI QR" decoding="async" className="w-28 h-28 mx-auto" />
             </div>
           );
         }
@@ -597,7 +592,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
           {/* Header */}
           <div className="px-5 pt-5 pb-3 text-center border-b border-dashed border-gray-300">
             {logoDataUrl && (
-              <img src={logoDataUrl} alt="" className="max-h-14 max-w-[120px] object-contain mx-auto mb-2" />
+              <img src={logoDataUrl} alt="" decoding="async" className="max-h-14 max-w-[120px] object-contain mx-auto mb-2" />
             )}
             <p className="font-bold text-sm text-gray-900 tracking-wide">{restaurant.name.toUpperCase()}</p>
             {restaurant.address && <p className="text-xs text-gray-500 mt-0.5">{restaurant.address}</p>}
@@ -682,7 +677,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
           {dynamicQrEnabled && previewQrDataUrl && (
             <div className="px-5 py-3 border-b border-dashed border-gray-300 text-center bg-gray-50/50">
               <p className="text-[10px] font-bold text-gray-700 tracking-wider mb-1">{t('bill.scanAndPayUpi')}</p>
-              <img src={previewQrDataUrl} alt="UPI QR" className="w-28 h-28 mx-auto" />
+              <img src={previewQrDataUrl} alt="UPI QR" decoding="async" className="w-28 h-28 mx-auto" />
             </div>
           )}
 

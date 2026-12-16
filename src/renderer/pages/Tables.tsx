@@ -274,73 +274,66 @@ const Tables: React.FC = () => {
     >
   >(new Map());
 
-  // Fetch order summaries for all occupied tables
-  const fetchAllTableOrders = useCallback(async () => {
-    const occupiedTables = tables.filter((t) => t.status === TableStatus.OCCUPIED);
-    if (occupiedTables.length === 0) {
-      setTableOrdersMap(new Map());
-      return;
-    }
-    const map = new Map<
-      number,
-      {
-        grandTotal: number;
-        itemCount: number;
-        createdAt: string;
-        orderStatus?: string;
-        orderId?: number;
-        kotBadge?: { label: string; bg: string; dot: string };
-      }
-    >();
-    await Promise.all(
-      occupiedTables.map(async (tbl) => {
-        try {
-          const order = await ipc<any>(window.electronAPI.orders.getByTable(tbl.id));
-          if (order) {
-            map.set(tbl.id, {
-              grandTotal: order.grandTotal ?? 0,
-              itemCount: (order.items ?? []).length,
-              createdAt: order.createdAt ?? '',
-              orderStatus: order.status,
-              orderId: order.id,
-              kotBadge: getOrderStatusBadge(order, t),
-            });
-          }
-        } catch { /* ignore */ }
-      })
-    );
-    setTableOrdersMap(map);
-  }, [tables, t]);
-
-  useEffect(() => {
-    fetchAllTableOrders();
-  }, [fetchAllTableOrders]);
-
   const [activeParcels, setActiveParcels] = useState<any[]>([]);
 
-  const fetchActiveParcels = useCallback(async () => {
+  // Fetch all active orders in a single IPC call and derive BOTH tableOrdersMap and activeParcels
+  // (eliminates the N+1 orders.getByTable() storm per occupied table on every 7s poll).
+  const fetchActiveOrdersAndParcels = useCallback(async () => {
     try {
       const orders = await ipc<any[]>(window.electronAPI.orders.getActive());
-      if (orders) {
-        const parcels = orders.filter((o: any) =>
-          (o.orderType === 'takeaway' || o.order_type === 'takeaway' || (!o.tableId && !o.table_id)) &&
+      if (!orders) return;
+
+      const map = new Map<
+        number,
+        {
+          grandTotal: number;
+          itemCount: number;
+          createdAt: string;
+          orderStatus?: string;
+          orderId?: number;
+          kotBadge?: { label: string; bg: string; dot: string };
+        }
+      >();
+      const parcels: any[] = [];
+
+      for (const o of orders) {
+        const tableId = o.tableId ?? o.table_id;
+        if (tableId) {
+          if (!map.has(tableId)) {
+            map.set(tableId, {
+              grandTotal: o.grandTotal ?? 0,
+              itemCount: (o.items ?? []).length,
+              createdAt: o.createdAt ?? '',
+              orderStatus: o.status,
+              orderId: o.id,
+              kotBadge: getOrderStatusBadge(o, t),
+            });
+          }
+        } else if (
+          (o.orderType === 'takeaway' || o.order_type === 'takeaway' || !tableId) &&
           (o.status === 'active' || o.status === 'hold')
-        );
-        setActiveParcels(parcels);
+        ) {
+          parcels.push(o);
+        }
       }
+      setTableOrdersMap(map);
+      setActiveParcels(parcels);
     } catch {
       // ignore
     }
-  }, []);
+  }, [t]);
 
-  // Consolidated poll for tables and active parcels so waiter tablet updates show in near real-time.
-  // Pauses when hidden to save battery and reduce SQLite IPC traffic.
+  const fetchAllTableOrders = fetchActiveOrdersAndParcels;
+  const fetchActiveParcels = fetchActiveOrdersAndParcels;
+
+  // Consolidated poll for tables and active orders/parcels so waiter tablet updates show in near real-time.
+  // Pauses when hidden to save CPU and reduce SQLite IPC traffic.
   useEffect(() => {
-    fetchActiveParcels();
+    fetchActiveOrdersAndParcels();
     const poll = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       refetch();
-      fetchActiveParcels();
+      fetchActiveOrdersAndParcels();
     };
 
     const interval = setInterval(poll, 7000);
@@ -352,7 +345,7 @@ const Tables: React.FC = () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [fetchActiveParcels, refetch]);
+  }, [fetchActiveOrdersAndParcels, refetch]);
 
   const handleOpenTransfer = (table: Table, orderId: number) => {
     setTableContextMenu(null);
@@ -1771,7 +1764,7 @@ const Tables: React.FC = () => {
 
       {/* Split Bill modal */}
       {splitModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1.5px] p-4 animate-fade-in" onClick={() => setSplitModal(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 p-4 animate-fade-in" onClick={() => setSplitModal(null)}>
           <div
             className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-sm max-h-[80vh] flex flex-col animate-slide-up"
             onClick={(e) => e.stopPropagation()}
@@ -1920,20 +1913,24 @@ const Tables: React.FC = () => {
       )}
 
       {/* Parcel name / partner modal */}
-      <ParcelNameModal
-        isOpen={showParcelModal}
-        onClose={() => setShowParcelModal(false)}
-        onConfirm={handleConfirmParcelName}
-        currentName={useBillingStore.getState().parcelName}
-      />
+      {showParcelModal && (
+        <ParcelNameModal
+          isOpen={showParcelModal}
+          onClose={() => setShowParcelModal(false)}
+          onConfirm={handleConfirmParcelName}
+          currentName={useBillingStore.getState().parcelName}
+        />
+      )}
 
       {/* Cancel Order Void Reason Modal */}
-      <VoidReasonModal
-        isOpen={!!tableToCancel}
-        onClose={() => setTableToCancel(null)}
-        onConfirm={handleConfirmCancelTableOrder}
-        title={t('voidModal.cancelOrderTitle', 'Cancel Order — Select Reason')}
-      />
+      {tableToCancel && (
+        <VoidReasonModal
+          isOpen={!!tableToCancel}
+          onClose={() => setTableToCancel(null)}
+          onConfirm={handleConfirmCancelTableOrder}
+          title={t('voidModal.cancelOrderTitle', 'Cancel Order — Select Reason')}
+        />
+      )}
     </div>
   );
 };

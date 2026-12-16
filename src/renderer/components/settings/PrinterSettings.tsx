@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Printer,
@@ -54,6 +54,7 @@ import { renderQrSvg, QR_STYLES, type QrStyle } from '../../../shared/qr-render'
 interface PrinterSettingsProps {
   settings: Record<string, string>;
   handleUpdateSetting: (key: string, value: string) => Promise<void>;
+  handleDebouncedSetting?: (key: string, value: string) => void;
   handleToggleSetting: (key: string) => Promise<void>;
   setSetting: (key: string, value: string) => Promise<void>;
   showSaveConfirmation: () => void;
@@ -95,6 +96,7 @@ const ReceiptFieldLabelInput: React.FC<{
 export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
   settings,
   handleUpdateSetting,
+  handleDebouncedSetting,
   handleToggleSetting,
   setSetting,
   showSaveConfirmation,
@@ -213,6 +215,29 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
 
   const billFontPx = 7 * fontScale(settings.bill_font_size ?? 'small');
   const kotFontPx = 7 * fontScale(settings.kot_font_size ?? 'small');
+
+  const qrStylePreviewSvgs = useMemo(
+    () =>
+      Object.fromEntries(
+        QR_STYLES.map((st) => [st.id, renderQrSvg('upi://pay?pa=demo@upi', st.id, 1)])
+      ) as Record<string, string>,
+    []
+  );
+
+  const thermalQrPreviewSvg = useMemo(() => {
+    if (settings.dynamic_qr_bill !== 'true') return '';
+    return renderQrSvg(
+      generateUpiUrl({
+        upiId: settings.upi_id || 'demo@upi',
+        payeeName: settings.upi_payee_name || restaurant?.name || 'Cafe',
+        restaurantName: restaurant?.name || settings.upi_payee_name || 'Cafe',
+        amount: 315.0,
+        orderNo: '001',
+      }),
+      (settings.qr_style ?? 'square') as QrStyle,
+      1
+    );
+  }, [settings.dynamic_qr_bill, settings.upi_id, settings.upi_payee_name, restaurant?.name, settings.qr_style]);
 
   // Field Editor helpers
   const renderFieldEditorList = (kind: 'bill' | 'kot') => {
@@ -1145,7 +1170,7 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
                         <input
                           type="text"
                           value={settings.upi_id ?? ''}
-                          onChange={(e) => handleUpdateSetting('upi_id', e.target.value)}
+                          onChange={(e) => (handleDebouncedSetting ? handleDebouncedSetting('upi_id', e.target.value) : void handleUpdateSetting('upi_id', e.target.value))}
                           placeholder={t('settingsPage.upiIdPlaceholder', 'e.g. restaurant@upi')}
                           className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
                         />
@@ -1157,7 +1182,7 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
                         <input
                           type="text"
                           value={settings.upi_payee_name ?? ''}
-                          onChange={(e) => handleUpdateSetting('upi_payee_name', e.target.value)}
+                          onChange={(e) => (handleDebouncedSetting ? handleDebouncedSetting('upi_payee_name', e.target.value) : void handleUpdateSetting('upi_payee_name', e.target.value))}
                           placeholder={t('settingsPage.upiPayeeNamePlaceholder', 'Store or Restaurant Name')}
                           className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
                         />
@@ -1185,7 +1210,7 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
                               <div
                                 className="w-12 h-12 mb-1 p-1 bg-white border border-gray-200 rounded shadow-2xs flex items-center justify-center overflow-hidden [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
                                 dangerouslySetInnerHTML={{
-                                  __html: renderQrSvg('upi://pay?pa=demo@upi', st.id, 1),
+                                  __html: qrStylePreviewSvgs[st.id] ?? '',
                                 }}
                               />
                               <span className="text-[11px] font-semibold leading-tight">{st.name}</span>
@@ -1333,17 +1358,7 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
                         <div
                           className="w-16 h-16 mx-auto bg-white p-1 border rounded shadow-2xs flex items-center justify-center overflow-hidden [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
                           dangerouslySetInnerHTML={{
-                            __html: renderQrSvg(
-                              generateUpiUrl({
-                                upiId: settings.upi_id || 'demo@upi',
-                                payeeName: settings.upi_payee_name || restaurant?.name || 'Cafe',
-                                restaurantName: restaurant?.name || settings.upi_payee_name || 'Cafe',
-                                amount: 315.0,
-                                orderNo: '001',
-                              }),
-                              (settings.qr_style ?? 'square') as QrStyle,
-                              1
-                            ),
+                            __html: thermalQrPreviewSvg,
                           }}
                         />
                         <span className="text-[8px] uppercase tracking-wider text-gray-600 block mt-1 font-bold font-sans">

@@ -59,7 +59,11 @@ export const useKOTStore = create<KOTState>((set, get) => ({
 
   fetchKOTs: async () => {
     try {
-      set({ loading: true, error: null });
+      const state = get();
+      const showLoader = state.activeKOTs.length === 0 && state.completedKOTs.length === 0;
+      if (showLoader) {
+        set({ loading: true, error: null });
+      }
       const kots = await getActiveKOTs();
 
       const active = kots.filter(
@@ -69,11 +73,43 @@ export const useKOTStore = create<KOTState>((set, get) => ({
         (k) => k.status === KOTStatus.SERVED
       );
 
-      set({ activeKOTs: active, completedKOTs: completed });
+      const cur = get();
+      const sameKot = (a: KOT, b: KOT) =>
+        a.id === b.id &&
+        a.status === b.status &&
+        a.tableName === b.tableName &&
+        a.updatedAt === b.updatedAt &&
+        a.acceptedAt === b.acceptedAt &&
+        a.readyAt === b.readyAt &&
+        (a.items?.length ?? 0) === (b.items?.length ?? 0) &&
+        (a.items ?? []).every((it, j) => {
+          const nit = b.items?.[j];
+          return (
+            nit &&
+            it.id === nit.id &&
+            it.name === nit.name &&
+            it.quantity === nit.quantity &&
+            it.notes === nit.notes &&
+            it.isCancelled === nit.isCancelled
+          );
+        });
+      const sameActive =
+        cur.activeKOTs.length === active.length &&
+        cur.activeKOTs.every((k, idx) => sameKot(k, active[idx]));
+      const sameCompleted =
+        cur.completedKOTs.length === completed.length &&
+        cur.completedKOTs.every((k, idx) => sameKot(k, completed[idx]));
+
+      if (sameActive && sameCompleted) {
+        if (cur.loading || cur.error) {
+          set({ loading: false, error: null });
+        }
+        return;
+      }
+
+      set({ activeKOTs: active, completedKOTs: completed, loading: false, error: null });
     } catch (err: any) {
-      set({ error: err.message ?? 'Could not load kitchen orders. Please check your connection.' });
-    } finally {
-      set({ loading: false });
+      set({ error: err.message ?? 'Could not load kitchen orders. Please check your connection.', loading: false });
     }
   },
 
@@ -144,6 +180,7 @@ export const useKOTStore = create<KOTState>((set, get) => ({
     get().fetchKOTs();
 
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       get().fetchKOTs();
     }, 5000);
 

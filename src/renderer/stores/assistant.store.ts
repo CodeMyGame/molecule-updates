@@ -1,18 +1,26 @@
 import { create } from 'zustand';
-import {
-  AssistantFlow,
-  getContextualSuggestionsSync,
-  getHindiFlowById,
-  getLoadedFlowById,
-  loadAssistantHindiKB,
-  loadAssistantKB,
-  searchFlowsSync,
-} from '../lib/assistantSearch';
-import {
-  executeConfirmedAgentAction,
-  tryRunAgenticQuery,
-  type AgentActionSpec,
-} from '../lib/assistantAgent';
+import type { AssistantFlow } from '../lib/assistantSearch';
+import type { AgentActionSpec } from '../lib/assistantAgent';
+
+type AssistantSearchMod = typeof import('../lib/assistantSearch');
+type AssistantAgentMod = typeof import('../lib/assistantAgent');
+
+let searchModCache: AssistantSearchMod | null = null;
+let agentModCache: AssistantAgentMod | null = null;
+
+async function getSearchMod(): Promise<AssistantSearchMod> {
+  if (!searchModCache) {
+    searchModCache = await import('../lib/assistantSearch');
+  }
+  return searchModCache;
+}
+
+async function getAgentMod(): Promise<AssistantAgentMod> {
+  if (!agentModCache) {
+    agentModCache = await import('../lib/assistantAgent');
+  }
+  return agentModCache;
+}
 
 export type AssistantLang = 'en' | 'hi';
 
@@ -121,11 +129,12 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     if (get().flows.length === 0 && !get().isLoadingKb) {
       set({ isLoadingKb: true });
       try {
-        const flows = await loadAssistantKB();
+        const searchMod = await getSearchMod();
+        const flows = await searchMod.loadAssistantKB();
         if (wantHindi) {
-          await loadAssistantHindiKB();
+          await searchMod.loadAssistantHindiKB();
         }
-        const suggestions = getContextualSuggestionsSync(flows, currentPath).slice(0, 3);
+        const suggestions = searchMod.getContextualSuggestionsSync(flows, currentPath).slice(0, 3);
         set((state) => ({
           flows,
           hindiLoaded: wantHindi || state.hindiLoaded,
@@ -151,11 +160,13 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       }
     } else {
       if (wantHindi && !get().hindiLoaded) {
-        await loadAssistantHindiKB();
+        const searchMod = await getSearchMod();
+        await searchMod.loadAssistantHindiKB();
         set({ hindiLoaded: true });
       }
       if (get().messages.length === 0) {
-        const suggestions = getContextualSuggestionsSync(get().flows, currentPath).slice(0, 3);
+        const searchMod = await getSearchMod();
+        const suggestions = searchMod.getContextualSuggestionsSync(get().flows, currentPath).slice(0, 3);
         set((state) => ({
           messages: [
             {
@@ -194,16 +205,18 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       /* ignore */
     }
     if (lang === 'hi' && !get().hindiLoaded) {
-      await loadAssistantHindiKB();
+      const searchMod = await getSearchMod();
+      await searchMod.loadAssistantHindiKB();
       set({ hindiLoaded: true });
     }
 
+    const searchMod = lang === 'hi' ? await getSearchMod() : searchModCache;
     const currentMsgs = get().messages;
     const updatedMsgs = await Promise.all(
       currentMsgs.map(async (m) => {
         if (m.role !== 'assistant') return m;
-        if (lang === 'hi' && m.flow && !m.hindiFlow) {
-          const hindiFlow = await getHindiFlowById(m.flow.id);
+        if (lang === 'hi' && m.flow && !m.hindiFlow && searchMod) {
+          const hindiFlow = await searchMod.getHindiFlowById(m.flow.id);
           return { ...m, lang, hindiFlow: hindiFlow ?? m.hindiFlow };
         }
         return { ...m, lang };
@@ -222,7 +235,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
 
     let hindiFlow = msg.hindiFlow;
     if (nextLang === 'hi' && msg.flow && !hindiFlow) {
-      hindiFlow = await getHindiFlowById(msg.flow.id);
+      const searchMod = await getSearchMod();
+      hindiFlow = await searchMod.getHindiFlowById(msg.flow.id);
       if (!get().hindiLoaded) {
         set({ hindiLoaded: true });
       }
@@ -265,25 +279,28 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       typingMessageId: null,
     }));
 
+    const searchMod = await getSearchMod();
     let flows = get().flows;
     if (flows.length === 0) {
       set({ isLoadingKb: true });
-      flows = await loadAssistantKB();
+      flows = await searchMod.loadAssistantKB();
       if (token !== activeQueryToken) return;
       set({ flows, isLoadingKb: false });
     }
 
     const lang = get().preferredLang;
     if (lang === 'hi' && !get().hindiLoaded) {
-      await loadAssistantHindiKB();
+      await searchMod.loadAssistantHindiKB();
       if (token !== activeQueryToken) return;
       set({ hindiLoaded: true });
     }
 
     // 1. Try live Agentic Query / Action first
-    let agentResult: Awaited<ReturnType<typeof tryRunAgenticQuery>> = { handled: false };
+    const agentMod = await getAgentMod();
+    if (token !== activeQueryToken) return;
+    let agentResult: Awaited<ReturnType<AssistantAgentMod['tryRunAgenticQuery']>> = { handled: false };
     try {
-      agentResult = await tryRunAgenticQuery(trimmed);
+      agentResult = await agentMod.tryRunAgenticQuery(trimmed);
     } catch (err: any) {
       agentResult = {
         handled: true,
@@ -333,10 +350,10 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       }
     } else {
       // 2. Fall back to structured .md Knowledge Base
-      const result = searchFlowsSync(flows, trimmed, currentPath);
+      const result = searchMod.searchFlowsSync(flows, trimmed, currentPath);
 
       if (result.mode === 'answer' && result.primary) {
-        const hindiFlow = lang === 'hi' ? await getHindiFlowById(result.primary.id) : undefined;
+        const hindiFlow = lang === 'hi' ? await searchMod.getHindiFlowById(result.primary.id) : undefined;
         if (token !== activeQueryToken) return;
         replyMsg = {
           id: nextId('bot'),
@@ -388,18 +405,19 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     cancelPendingThink();
     const token = activeQueryToken;
 
+    const searchMod = await getSearchMod();
     let flows = get().flows;
     if (flows.length === 0) {
-      flows = await loadAssistantKB();
+      flows = await searchMod.loadAssistantKB();
       if (token !== activeQueryToken) return;
       set({ flows });
     }
 
-    const flow = getLoadedFlowById(flowId) || flows.find((f) => f.id === flowId);
+    const flow = searchMod.getLoadedFlowById(flowId) || flows.find((f) => f.id === flowId);
     if (!flow) return;
 
     const lang = get().preferredLang;
-    const hindiFlow = lang === 'hi' ? await getHindiFlowById(flow.id) : undefined;
+    const hindiFlow = lang === 'hi' ? await searchMod.getHindiFlowById(flow.id) : undefined;
     if (token !== activeQueryToken) return;
     if (lang === 'hi' && !get().hindiLoaded) {
       set({ hindiLoaded: true });
@@ -454,7 +472,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     }));
 
     try {
-      const result = await executeConfirmedAgentAction(msg.pendingAction);
+      const agentMod = await getAgentMod();
+      const result = await agentMod.executeConfirmedAgentAction(msg.pendingAction);
       const lang = msg.lang ?? get().preferredLang;
       const doneFlow: AssistantFlow = {
         id: `agent-done-${Date.now()}`,
@@ -521,7 +540,9 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
 
   clearHistory: (currentPath) => {
     cancelPendingThink();
-    const suggestions = getContextualSuggestionsSync(get().flows, currentPath).slice(0, 3);
+    const suggestions = searchModCache
+      ? searchModCache.getContextualSuggestionsSync(get().flows, currentPath).slice(0, 3)
+      : [];
     const lang = get().preferredLang;
     set({
       isThinking: false,

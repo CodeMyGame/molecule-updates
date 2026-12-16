@@ -303,8 +303,22 @@ const MenuManagement: React.FC = () => {
     return arr;
   }, [filteredItems, stockFilter, dietFilter, stationFilter, sortField, sortDir]);
 
+  const categoryNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const c of categories) map.set(c.id, c.name);
+    return map;
+  }, [categories]);
+
+  const categoryItemCountMap = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const item of items) {
+      counts.set(item.categoryId, (counts.get(item.categoryId) ?? 0) + 1);
+    }
+    return counts;
+  }, [items]);
+
   const getCategoryName = (catId: number) =>
-    categories.find((c) => c.id === catId)?.name ?? t('menuMgmt.uncategorized');
+    categoryNameMap.get(catId) ?? t('menuMgmt.uncategorized');
 
   const getStationLabel = (station?: string) => {
     const def = KITCHEN_STATION_DEFS.find((s) => s.value === station);
@@ -1119,7 +1133,7 @@ const MenuManagement: React.FC = () => {
 
               {/* Category Rows */}
               {filteredCategoriesList.map((cat) => {
-                const catItems = items.filter((i) => i.categoryId === cat.id);
+                const catItemCount = categoryItemCountMap.get(cat.id) ?? 0;
                 const isSelected = selectedCategoryId === cat.id;
 
                 return (
@@ -1147,7 +1161,7 @@ const MenuManagement: React.FC = () => {
                             : 'bg-gray-200/80 dark:bg-slate-800 text-gray-700 dark:text-slate-300'
                         }`}
                       >
-                        {catItems.length}
+                        {catItemCount}
                       </span>
 
                       {/* Touch-accessible Action buttons */}
@@ -1532,7 +1546,7 @@ const MenuManagement: React.FC = () => {
                                 <span
                                   className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full border ${
                                     isLowStock
-                                      ? 'bg-red-600 text-white border-red-600 animate-pulse'
+                                      ? 'bg-red-600 text-white border-red-600'
                                       : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
                                   }`}
                                 >

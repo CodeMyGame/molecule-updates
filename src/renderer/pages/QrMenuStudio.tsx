@@ -240,12 +240,12 @@ const QrMenuStudio: React.FC = () => {
 
   const activeTargetUrl = getBaseMenuUrl();
 
-  // Re-generate Menu Image Preview when options change
+  // Re-generate Menu Image Preview only when menu-image tab is active (debounced)
   useEffect(() => {
-    if (!menuData) return;
+    if (!menuData || activeTab !== 'menu-image') return;
     let isMounted = true;
 
-    const renderMenuPreview = async () => {
+    const timer = window.setTimeout(async () => {
       try {
         setMenuImageError(null);
         const canvas = await generateMenuCanvas(menuData, {
@@ -261,8 +261,15 @@ const QrMenuStudio: React.FC = () => {
         });
 
         if (isMounted) {
+          if (menuCanvasRef.current && menuCanvasRef.current !== canvas) {
+            menuCanvasRef.current.width = 0;
+            menuCanvasRef.current.height = 0;
+          }
           menuCanvasRef.current = canvas;
           setMenuImageDataUrl(canvas.toDataURL('image/png'));
+        } else {
+          canvas.width = 0;
+          canvas.height = 0;
         }
       } catch (err: any) {
         console.error('Failed to render menu image preview:', err);
@@ -270,13 +277,14 @@ const QrMenuStudio: React.FC = () => {
           setMenuImageError(err?.message || 'Failed to render menu image preview');
         }
       }
-    };
+    }, 280);
 
-    renderMenuPreview();
     return () => {
       isMounted = false;
+      window.clearTimeout(timer);
     };
   }, [
+    activeTab,
     menuData,
     menuTheme,
     showPrices,
@@ -287,10 +295,11 @@ const QrMenuStudio: React.FC = () => {
     qrStyle,
   ]);
 
-  // Re-generate Standalone QR Preview
+  // Re-generate Standalone QR Preview only when standalone-qr tab is active (debounced)
   useEffect(() => {
+    if (activeTab !== 'standalone-qr') return;
     let isMounted = true;
-    const generateQr = async () => {
+    const timer = window.setTimeout(async () => {
       try {
         const dataUri = await generateQrImage(activeTargetUrl, {
           style: qrStyle,
@@ -305,12 +314,22 @@ const QrMenuStudio: React.FC = () => {
       } catch (err) {
         console.error('Failed to generate standalone QR:', err);
       }
-    };
-    generateQr();
+    }, 220);
     return () => {
       isMounted = false;
+      window.clearTimeout(timer);
     };
-  }, [activeTargetUrl, qrStyle, standaloneSize, centerIcon, menuData]);
+  }, [activeTab, activeTargetUrl, qrStyle, standaloneSize, centerIcon, menuData]);
+
+  useEffect(() => {
+    return () => {
+      if (menuCanvasRef.current) {
+        menuCanvasRef.current.width = 0;
+        menuCanvasRef.current.height = 0;
+        menuCanvasRef.current = null;
+      }
+    };
+  }, []);
 
   // Save Settings to Backend
   const handleSaveSettings = async () => {

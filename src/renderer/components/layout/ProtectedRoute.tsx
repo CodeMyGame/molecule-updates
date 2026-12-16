@@ -7,13 +7,14 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 import LicenseExpiryBanner from '../license/LicenseExpiryBanner';
 import TaxRegionSettingsSync from '../tax/TaxRegionSettingsSync';
-import QuickTourModal from '../tour/QuickTourModal';
-import WhatsNewModal from '../whats-new/WhatsNewModal';
 import { useTourStore } from '../../stores/tour.store';
+import { useWhatsNewStore } from '../../stores/whatsNew.store';
 import { useAssistantStore } from '../../stores/assistant.store';
 import { ipc } from '../../lib/ipc';
 
 const AssistantDrawer = lazy(() => import('../assistant/AssistantDrawer'));
+const QuickTourModal = lazy(() => import('../tour/QuickTourModal'));
+const WhatsNewModal = lazy(() => import('../whats-new/WhatsNewModal'));
 
 const HARD_LOCKOUT_STATES = ['unlicensed', 'invalid', 'expired_hard'];
 
@@ -31,12 +32,16 @@ const SIDEBAR_ROUTE_ORDER: Record<string, number> = {
 };
 
 const ProtectedRoute: React.FC = () => {
-  const { isAuthenticated } = useAuthStore();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const openTour = useTourStore((s) => s.openTour);
+  const isTourOpen = useTourStore((s) => s.isOpen);
+  const isWhatsNewOpen = useWhatsNewStore((s) => s.isOpen);
   const isAssistantOpen = useAssistantStore((s) => s.isOpen);
 
   useEffect(() => {
     if (!isAuthenticated) return;
+    let cancelled = false;
+    let timer: number | undefined;
     try {
       const seen = localStorage.getItem('molecule_pos_tour_seen');
       if (seen) return;
@@ -44,24 +49,32 @@ const ProtectedRoute: React.FC = () => {
       // Only auto-trigger tour for freshly installed customers (0 orders, 0 sessions)
       ipc<boolean>(window.electronAPI.settings.isFreshInstall())
         .then((isFresh) => {
+          if (cancelled) return;
           if (isFresh) {
-            const timer = setTimeout(() => {
-              openTour(0);
+            timer = window.setTimeout(() => {
+              if (!cancelled) openTour(0);
             }, 800);
-            return () => clearTimeout(timer);
           } else {
             // Existing customer: mark as seen so it never pops up automatically
             localStorage.setItem('molecule_pos_tour_seen', 'true');
           }
         })
         .catch(() => {
-          localStorage.setItem('molecule_pos_tour_seen', 'true');
+          if (!cancelled) {
+            localStorage.setItem('molecule_pos_tour_seen', 'true');
+          }
         });
     } catch {
       /* ignore */
     }
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
   }, [isAuthenticated, openTour]);
-  const { status, isLoading, fetch: fetchLicense } = useLicenseStore();
+  const status = useLicenseStore((s) => s.status);
+  const isLoading = useLicenseStore((s) => s.isLoading);
+  const fetchLicense = useLicenseStore((s) => s.fetch);
   // Re-render layout when country changes so amounts and icons update everywhere.
   useCountryStore((s) => s.countryId);
 
@@ -114,8 +127,16 @@ const ProtectedRoute: React.FC = () => {
   return (
     <div className="flex h-screen overflow-hidden">
       <TaxRegionSettingsSync />
-      <QuickTourModal />
-      <WhatsNewModal />
+      {isTourOpen && (
+        <Suspense fallback={null}>
+          <QuickTourModal />
+        </Suspense>
+      )}
+      {isWhatsNewOpen && (
+        <Suspense fallback={null}>
+          <WhatsNewModal />
+        </Suspense>
+      )}
       {isAssistantOpen && (
         <Suspense fallback={null}>
           <AssistantDrawer />

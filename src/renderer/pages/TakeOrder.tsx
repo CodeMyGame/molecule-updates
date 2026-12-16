@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, Plus, Minus, Trash2, ShoppingCart, Check, Loader2, RefreshCw, Search, X } from 'lucide-react';
@@ -51,7 +51,21 @@ const TakeOrder: React.FC = () => {
   const [activeCategoryId, setActiveCategoryId] = useState<number | string | null>(null);
   const [loadingMenu, setLoadingMenu] = useState(false);
   const [menuSearch, setMenuSearch] = useState('');
+  const [debouncedMenuSearch, setDebouncedMenuSearch] = useState('');
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'nonveg'>('all');
+  const variationsCacheRef = useRef<Map<number, Variation[]>>(new Map());
+  const addonsCacheRef = useRef<Map<number, AddonGroup[]>>(new Map());
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+
+  useEffect(() => {
+    if (!menuSearch) {
+      setDebouncedMenuSearch('');
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedMenuSearch(menuSearch), 120);
+    return () => window.clearTimeout(timer);
+  }, [menuSearch]);
   const [showExistingItems, setShowExistingItems] = useState(false);
   const [pendingTableSwitch, setPendingTableSwitch] = useState<Table | null>(null);
   const [pickerError, setPickerError] = useState('');
@@ -102,13 +116,18 @@ const TakeOrder: React.FC = () => {
   useEffect(() => {
     if (phase !== 'menu') return;
     void loadWaiterMenu(true);
-    const interval = setInterval(() => void loadWaiterMenu(false), 10000);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void loadWaiterMenu(false);
+    }, 10000);
     return () => { clearInterval(interval); };
   }, [phase, loadWaiterMenu]);
 
   const handleRefreshWaiterMenu = async () => {
     if (refreshingMenu) return;
     setRefreshingMenu(true);
+    variationsCacheRef.current.clear();
+    addonsCacheRef.current.clear();
     try {
       await loadWaiterMenu(false);
     } finally {
@@ -116,7 +135,7 @@ const TakeOrder: React.FC = () => {
     }
   };
 
-  // Load tables on mount + refresh every 5s so occupied/free state stays current.
+  // Load tables on mount + poll every 3s while on table setup screen (pause on menu/hidden).
   const [tablesError, setTablesError] = useState<string | null>(null);
   useEffect(() => {
     let firstFetch = true;
@@ -127,8 +146,6 @@ const TakeOrder: React.FC = () => {
           setTablesError(null);
         },
         (err) => {
-          // Surface the error on first load so the user can diagnose; suppress
-          // background poll failures so transient network blips don't spam toasts.
           const msg = err?.message ?? t('waiter.failedToLoadTables');
           if (firstFetch) {
             setTablesError(msg);
@@ -137,9 +154,11 @@ const TakeOrder: React.FC = () => {
         },
       ).finally(() => { firstFetch = false; });
     refresh();
-    // Poll faster than the 5s order/menu cadence so the lock state from
-    // other waiters propagates near real-time during the table-pick step.
-    const interval = setInterval(refresh, 2000);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (phaseRef.current !== 'setup') return;
+      refresh();
+    }, 3000);
     return () => clearInterval(interval);
   }, []);
 
@@ -151,8 +170,8 @@ const TakeOrder: React.FC = () => {
 
   const filteredItems = useMemo(() => {
     let base: MenuItem[];
-    if (menuSearch.trim()) {
-      const q = menuSearch.trim().toLowerCase();
+    if (debouncedMenuSearch.trim()) {
+      const q = debouncedMenuSearch.trim().toLowerCase();
       base = items.filter(
         (i) => i.name.toLowerCase().includes(q) || (i.shortCode ?? '').toLowerCase().includes(q)
       );
@@ -168,7 +187,7 @@ const TakeOrder: React.FC = () => {
     if (dietFilter === 'veg') return base.filter((i) => i.isVeg ?? i.isVegetarian);
     if (dietFilter === 'nonveg') return base.filter((i) => !(i.isVeg ?? i.isVegetarian));
     return base;
-  }, [items, itemsById, activeCategoryId, favoriteIds, topSellingIds, menuSearch, dietFilter]);
+  }, [items, itemsById, activeCategoryId, favoriteIds, topSellingIds, debouncedMenuSearch, dietFilter]);
 
   const cartQtyByItemId = useMemo(() => {
     const map = new Map<number, number>();
@@ -185,6 +204,24 @@ const TakeOrder: React.FC = () => {
   const cartCount = cart.reduce((sum, l) => sum + l.quantity, 0);
 
   const openPicker = async (item: MenuItem) => {
+    const cachedVars = variationsCacheRef.current.get(item.id);
+    const cachedAddons = addonsCacheRef.current.get(item.id);
+    if (cachedVars && cachedAddons) {
+      if (cachedVars.length === 0 && cachedAddons.length === 0) {
+        addToCart(item, null, [], '');
+        return;
+      }
+      setPickerItem(item);
+      setPickerVariationId(null);
+      setPickerSelectedAddonIds(new Set());
+      setPickerNotes('');
+      setPickerVariations(cachedVars);
+      setPickerAddons(cachedAddons);
+      const def = cachedVars.find((v) => v.isDefault) ?? cachedVars[0];
+      if (def) setPickerVariationId(def.id);
+      return;
+    }
+
     setPickerItem(item);
     setPickerVariationId(null);
     setPickerSelectedAddonIds(new Set());
@@ -195,6 +232,8 @@ const TakeOrder: React.FC = () => {
         waiterApi.getVariations(item.id),
         waiterApi.getAddonGroups(item.id),
       ]);
+      variationsCacheRef.current.set(item.id, vars);
+      addonsCacheRef.current.set(item.id, addonGroups);
       setPickerVariations(vars);
       setPickerAddons(addonGroups);
       const def = vars.find((v) => v.isDefault) ?? vars[0];
@@ -814,7 +853,7 @@ const TakeOrder: React.FC = () => {
 
       {/* Item picker modal */}
       {pickerItem && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1.5px] z-40 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-in">
+        <div className="fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-in">
           <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col animate-slide-up">
             <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
               <p className="font-semibold text-gray-900">{pickerItem.name}</p>
@@ -949,7 +988,7 @@ const TakeOrder: React.FC = () => {
 
       {/* Cart drawer */}
       {showCart && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1.5px] z-40 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-in">
+        <div className="fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-in">
           <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col animate-slide-up">
             <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
               <p className="font-semibold text-gray-900">{t('waiter.orderSummary')}</p>

@@ -29,8 +29,21 @@ interface DataTableProps<T> {
 
 type SortDirection = 'asc' | 'desc' | null;
 
+const splitPathCache = new Map<string, string[]>();
+
 function getNestedValue(obj: any, path: string): any {
-  return path.split('.').reduce((acc, part) => acc?.[part], obj);
+  if (!path.includes('.')) return obj?.[path];
+  let parts = splitPathCache.get(path);
+  if (!parts) {
+    parts = path.split('.');
+    splitPathCache.set(path, parts);
+  }
+  let acc = obj;
+  for (let i = 0; i < parts.length; i++) {
+    if (acc == null) return undefined;
+    acc = acc[parts[i]];
+  }
+  return acc;
 }
 
 function DataTable<T extends Record<string, any>>({

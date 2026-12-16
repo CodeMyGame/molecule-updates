@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -254,8 +254,25 @@ const StaffPage: React.FC = () => {
     return `${hours}h ${mins}m`;
   };
 
+  const roleNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const r of roles) map.set(r.id, r.name);
+    return map;
+  }, [roles]);
+
+  const staffNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const s of staff) map.set(s.id, s.name);
+    return map;
+  }, [staff]);
+
+  const activeAdminCount = useMemo(
+    () => staff.reduce((count, s) => (s.roleId === 1 && s.isActive ? count + 1 : count), 0),
+    [staff]
+  );
+
   const getRoleName = (roleId: number): string => {
-    return roles.find((r) => r.id === roleId)?.name ?? t('common.unknown');
+    return roleNameMap.get(roleId) ?? t('common.unknown');
   };
 
   const totalPresentToday = attendance.length;
@@ -265,8 +282,8 @@ const StaffPage: React.FC = () => {
   }, 0);
 
   const getStaffName = useCallback(
-    (staffId: number) => staff.find((s) => s.id === staffId)?.name ?? t('common.unknown'),
-    [staff, t]
+    (staffId: number) => staffNameMap.get(staffId) ?? t('common.unknown'),
+    [staffNameMap, t]
   );
 
   const staffFormContent = (
@@ -395,8 +412,7 @@ const StaffPage: React.FC = () => {
             sortable: false,
             align: 'right',
             render: (item) => {
-              const activeAdmins = staff.filter((s) => s.roleId === 1 && s.isActive);
-              const isOnlyAdmin = item.roleId === 1 && activeAdmins.length <= 1;
+              const isOnlyAdmin = item.roleId === 1 && activeAdminCount <= 1;
 
               return (
                 <div className="flex items-center justify-end gap-1">

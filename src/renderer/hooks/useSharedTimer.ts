@@ -49,3 +49,40 @@ export function useSharedTicker(): number {
 
   return now;
 }
+
+// Low-frequency minute ticker (ticks every 15s) for views displaying minutes only (TableCard / KOTCard)
+let minuteInterval: NodeJS.Timeout | null = null;
+const minuteListeners = new Set<() => void>();
+
+export function useSharedMinuteTicker(): number {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const handleTick = () => setNow(Date.now());
+    minuteListeners.add(handleTick);
+    if (!minuteInterval && minuteListeners.size > 0) {
+      minuteInterval = setInterval(() => {
+        minuteListeners.forEach((listener) => {
+          try {
+            listener();
+          } catch {
+            // isolate listener errors
+          }
+        });
+      }, 15_000);
+      if (typeof minuteInterval === 'object' && minuteInterval !== null && 'unref' in minuteInterval) {
+        (minuteInterval as any).unref?.();
+      }
+    }
+
+    return () => {
+      minuteListeners.delete(handleTick);
+      if (minuteListeners.size === 0 && minuteInterval) {
+        clearInterval(minuteInterval);
+        minuteInterval = null;
+      }
+    };
+  }, []);
+
+  return now;
+}

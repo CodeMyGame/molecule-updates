@@ -229,6 +229,7 @@ const Settings: React.FC = () => {
   const [orderCount, setOrderCount] = useState<number>(0);
 
   useEffect(() => {
+    if (activeSection !== 'license') return;
     if (window.electronAPI?.orders?.count) {
       ipc<number>(window.electronAPI.orders.count())
         .then((c) => setOrderCount(Number(c) || 0))
@@ -802,13 +803,54 @@ const Settings: React.FC = () => {
     }
   };
 
+  const [settingDrafts, setSettingDrafts] = useState<Record<string, string>>({});
+  const debouncedSettingTimersRef = useRef<Record<string, number>>({});
+  const pendingDebouncedValuesRef = useRef<Record<string, string>>({});
+  const effectiveSettings = useMemo(
+    () => (Object.keys(settingDrafts).length === 0 ? settings : { ...settings, ...settingDrafts }),
+    [settings, settingDrafts]
+  );
+
+  useEffect(() => {
+    return () => {
+      Object.values(debouncedSettingTimersRef.current).forEach((tId) => window.clearTimeout(tId));
+      debouncedSettingTimersRef.current = {};
+      const pendingEntries = Object.entries(pendingDebouncedValuesRef.current);
+      pendingDebouncedValuesRef.current = {};
+      for (const [k, v] of pendingEntries) {
+        if (window.electronAPI?.settings?.set) {
+          void window.electronAPI.settings.set(k, v);
+        }
+      }
+    };
+  }, []);
+
   const handleUpdateSetting = async (key: string, value: string) => {
     await setSetting(key, value);
   };
 
-  const handleTaxDefaultRateChange = async (value: string) => {
+  const handleDebouncedSettingChange = (key: string, value: string) => {
+    setSettingDrafts((prev) => ({ ...prev, [key]: value }));
+    pendingDebouncedValuesRef.current[key] = value;
+    const existingTimer = debouncedSettingTimersRef.current[key];
+    if (existingTimer) window.clearTimeout(existingTimer);
+    debouncedSettingTimersRef.current[key] = window.setTimeout(() => {
+      delete debouncedSettingTimersRef.current[key];
+      delete pendingDebouncedValuesRef.current[key];
+      void setSetting(key, value).finally(() => {
+        setSettingDrafts((prev) => {
+          if (prev[key] !== value) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      });
+    }, 300);
+  };
+
+  const handleTaxDefaultRateChange = (value: string) => {
     setStoredTaxConfigForRegion(taxRegion, { default_tax_rate: value });
-    await setSetting('default_tax_rate', value);
+    handleDebouncedSettingChange('default_tax_rate', value);
   };
 
   const handleTaxInclusiveToggleForRegion = async () => {
@@ -996,8 +1038,8 @@ const Settings: React.FC = () => {
           <label className="block text-sm font-medium text-gray-700 mb-1">{t('settingsPage.taxDefaultRate')}</label>
           <input
             type="number"
-            value={settings.default_tax_rate ?? taxLocalePreset.defaultRate}
-            onChange={(e) => void handleTaxDefaultRateChange(e.target.value)}
+            value={effectiveSettings.default_tax_rate ?? taxLocalePreset.defaultRate}
+            onChange={(e) => handleTaxDefaultRateChange(e.target.value)}
             className="w-48 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
             min="0"
             max={taxLocalePreset.maxRate}
@@ -1048,8 +1090,9 @@ const Settings: React.FC = () => {
 
   const renderPrinterSetup = () => (
     <PrinterSettings
-      settings={settings}
+      settings={effectiveSettings}
       handleUpdateSetting={handleUpdateSetting}
+      handleDebouncedSetting={handleDebouncedSettingChange}
       handleToggleSetting={handleToggleSetting}
       setSetting={setSetting}
       showSaveConfirmation={showSaveConfirmation}
@@ -1071,8 +1114,8 @@ const Settings: React.FC = () => {
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settingsPage.billPrefix')}</label>
             <input
               type="text"
-              value={settings.bill_prefix ?? 'ORD-'}
-              onChange={(e) => handleUpdateSetting('bill_prefix', e.target.value)}
+              value={effectiveSettings.bill_prefix ?? 'ORD-'}
+              onChange={(e) => handleDebouncedSettingChange('bill_prefix', e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
               placeholder="ORD-"
             />
@@ -1081,8 +1124,8 @@ const Settings: React.FC = () => {
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settingsPage.kotPrefix')}</label>
             <input
               type="text"
-              value={settings.kot_prefix ?? 'KOT-'}
-              onChange={(e) => handleUpdateSetting('kot_prefix', e.target.value)}
+              value={effectiveSettings.kot_prefix ?? 'KOT-'}
+              onChange={(e) => handleDebouncedSettingChange('kot_prefix', e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
               placeholder="KOT-"
             />
@@ -1280,8 +1323,8 @@ const Settings: React.FC = () => {
                   <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings.chatmitraApiKey')}</label>
                   <input
                     type="password"
-                    value={settings.chatmitra_api_key ?? ''}
-                    onChange={(e) => handleUpdateSetting('chatmitra_api_key', e.target.value)}
+                    value={effectiveSettings.chatmitra_api_key ?? ''}
+                    onChange={(e) => handleDebouncedSettingChange('chatmitra_api_key', e.target.value)}
                     placeholder={t('settings.chatmitraApiKeyPlaceholder')}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-300 focus:border-blue-500 outline-none"
                   />
@@ -3661,12 +3704,12 @@ const Settings: React.FC = () => {
             <div>
               <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
                 <Sparkles size={15} className="text-amber-500" />
-                {t('settings.festivalThemesTitle', 'Festival Navigation Bar Themes')}
+                {t('settings.festivalThemesTitle', 'Festival Navigation & Login Themes')}
               </h4>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                 {t(
                   'settings.festivalThemesDesc',
-                  'Automatically styles the left navigation bar with festive colors, a top crest dome, and gentle particle animation starting 5 days before each festival.'
+                  'Automatically styles the left navigation bar and login screen with festive colors, a top crest dome, and gentle particle animation starting 5 days before each festival.'
                 )}
               </p>
               {nextFestival && (
@@ -3704,7 +3747,7 @@ const Settings: React.FC = () => {
 
           <div className="mt-3">
             <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-2">
-              {t('settings.festivalPreviewLabel', 'Live preview on left navigation bar (leave on Calendar Auto for automatic 5-day switching):')}
+              {t('settings.festivalPreviewLabel', 'Live preview on navigation bar & login screen (leave on Calendar Auto for automatic 5-day switching):')}
             </p>
             <div className="flex flex-wrap gap-1.5">
               <button

@@ -85,10 +85,17 @@ export function useTableGridDrag<T extends DraggableGridTable>({
       let active = false;
       let latestOverId: number | null = null;
       let latestBlockedOverId: number | null = null;
+      let rafId: number | null = null;
+      let latestMoveEvent: PointerEvent | null = null;
 
       cleanupRef.current?.();
 
       const finish = (commit: boolean) => {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        latestMoveEvent = null;
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('pointercancel', onPointerCancel);
@@ -124,17 +131,10 @@ export function useTableGridDrag<T extends DraggableGridTable>({
         }
       };
 
-      const onPointerMove = (ev: PointerEvent) => {
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
-
-        if (!active) {
-          if (Math.hypot(dx, dy) < threshold) return;
-          active = true;
-          setGlobalDragCursor(true);
-        }
-
-        ev.preventDefault();
+      const processPointerMove = () => {
+        rafId = null;
+        const ev = latestMoveEvent;
+        if (!ev) return;
 
         const elements = document.elementsFromPoint(ev.clientX, ev.clientY);
         let hoveredId: number | null = null;
@@ -177,6 +177,23 @@ export function useTableGridDrag<T extends DraggableGridTable>({
         });
       };
 
+      const onPointerMove = (ev: PointerEvent) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+
+        if (!active) {
+          if (Math.hypot(dx, dy) < threshold) return;
+          active = true;
+          setGlobalDragCursor(true);
+        }
+
+        ev.preventDefault();
+        latestMoveEvent = ev;
+        if (rafId === null) {
+          rafId = window.requestAnimationFrame(processPointerMove);
+        }
+      };
+
       const onPointerUp = () => finish(true);
       const onPointerCancel = () => finish(false);
 
@@ -185,6 +202,10 @@ export function useTableGridDrag<T extends DraggableGridTable>({
       window.addEventListener('pointercancel', onPointerCancel);
 
       cleanupRef.current = () => {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('pointercancel', onPointerCancel);
@@ -275,7 +296,15 @@ export function useTableCanvasDrag({
         };
       };
 
+      let canvasRafId: number | null = null;
+      let pendingCoords: { posX: number; posY: number } | null = null;
+
       const finish = (commit: boolean) => {
+        if (canvasRafId !== null) {
+          window.cancelAnimationFrame(canvasRafId);
+          canvasRafId = null;
+        }
+        pendingCoords = null;
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('pointercancel', onPointerCancel);
@@ -307,12 +336,19 @@ export function useTableCanvasDrag({
 
         ev.preventDefault();
         lastPos = computeCoords(ev.clientX, ev.clientY);
-        setLivePosition({
-          id: table.id,
-          name: table.name,
-          posX: lastPos.posX,
-          posY: lastPos.posY,
-        });
+        pendingCoords = lastPos;
+        if (canvasRafId === null) {
+          canvasRafId = window.requestAnimationFrame(() => {
+            canvasRafId = null;
+            if (!pendingCoords) return;
+            setLivePosition({
+              id: table.id,
+              name: table.name,
+              posX: pendingCoords.posX,
+              posY: pendingCoords.posY,
+            });
+          });
+        }
       };
 
       const onPointerUp = () => finish(true);
@@ -323,6 +359,10 @@ export function useTableCanvasDrag({
       window.addEventListener('pointercancel', onPointerCancel);
 
       cleanupRef.current = () => {
+        if (canvasRafId !== null) {
+          window.cancelAnimationFrame(canvasRafId);
+          canvasRafId = null;
+        }
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('pointercancel', onPointerCancel);
