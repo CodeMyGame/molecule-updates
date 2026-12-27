@@ -256,10 +256,10 @@ const Header: React.FC = () => {
   return (
     <>
     <header className="pos-header">
-      <div className="flex items-center gap-2 shrink-0 mr-3 max-w-[220px]">
+      <div className="flex items-center gap-2 flex-1 min-w-0 mr-3 max-w-[220px]">
         <div className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 shrink-0" />
         <span
-          className="text-xs font-bold text-gray-800 dark:text-gray-100 tracking-tight whitespace-nowrap truncate leading-none"
+          className="min-w-0 text-xs font-bold text-gray-800 dark:text-gray-100 tracking-tight whitespace-nowrap truncate leading-none"
           title={restaurantName}
         >
           {restaurantName}
