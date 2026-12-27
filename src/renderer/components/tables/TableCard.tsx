@@ -136,14 +136,35 @@ const TableCard: React.FC<TableCardProps> = ({
   const isRound = normalizedShape === 'round';
   const isOval = normalizedShape === 'oval';
   const isCouple = normalizedShape === 'couple';
-  const isCircular = canvasView && (isRound || isOval || isCouple);
+  const isHighTop = normalizedShape === 'high_top';
+  const isRoundBooth = normalizedShape === 'round_booth';
+  const isCircular = canvasView && (isRound || isOval || isCouple || isHighTop || isRoundBooth);
   const isSofa = canvasView && normalizedShape === 'sofa';
   const isDoubleBooth = canvasView && normalizedShape === 'double_booth';
   const isLSofa = canvasView && normalizedShape === 'l_sofa';
   const isUBooth = canvasView && normalizedShape === 'u_booth';
   const isBar = canvasView && normalizedShape === 'bar';
+  const isCurvedBar = canvasView && normalizedShape === 'curved_bar';
+  const isPicnic = canvasView && normalizedShape === 'picnic';
+  const isCabana = canvasView && normalizedShape === 'cabana';
   const isHexagon = canvasView && normalizedShape === 'hexagon';
+  const isOctagon = canvasView && normalizedShape === 'octagon';
+  const isDiamond = canvasView && normalizedShape === 'diamond';
+  const isTriangle = canvasView && normalizedShape === 'triangle';
+  const isTrapezoid = canvasView && normalizedShape === 'trapezoid';
   const classicCanvasSize = canvasView ? getCanvasTableSize(normalizedShape, false) : undefined;
+
+  const clipPath = isHexagon
+    ? 'polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%)'
+    : isOctagon
+      ? 'polygon(30% 2%, 70% 2%, 98% 30%, 98% 70%, 70% 98%, 30% 98%, 2% 70%, 2% 30%)'
+      : isDiamond
+        ? 'polygon(50% 2%, 98% 50%, 50% 98%, 2% 50%)'
+        : isTriangle
+          ? 'polygon(50% 3%, 98% 96%, 2% 96%)'
+          : isTrapezoid
+            ? 'polygon(16% 6%, 84% 6%, 98% 94%, 2% 94%)'
+            : undefined;
 
   const shapeClasses = canvasView
     ? {
@@ -152,13 +173,25 @@ const TableCard: React.FC<TableCardProps> = ({
         round: 'rounded-full p-3',
         oval: 'rounded-[999px] px-5 py-2.5',
         hexagon: 'rounded-2xl p-3',
+        octagon: 'rounded-2xl p-3',
+        diamond: 'rounded-2xl p-4',
+        triangle: 'rounded-2xl pt-8 pb-2 px-4',
+        trapezoid: 'rounded-xl px-5 py-2',
+        semicircle: 'rounded-t-[999px] rounded-b-lg pt-6 pb-2 px-5',
         couple: 'rounded-full px-4 py-2',
         banquet: 'rounded-xl px-4 py-2',
+        l_table: 'rounded-tl-2xl rounded-tr-xl rounded-br-xl rounded-bl-2xl px-3 py-2',
+        u_table: 'rounded-t-2xl rounded-b-lg px-4 py-2',
         sofa: 'rounded-t-[26px] rounded-b-xl pt-5 pb-2 px-5',
         double_booth: 'rounded-xl py-4 px-4',
         l_sofa: 'rounded-tl-[26px] rounded-tr-xl rounded-br-xl rounded-bl-[26px] pl-6 pt-5 pr-3 pb-2',
         u_booth: 'rounded-t-[26px] rounded-b-xl pt-5 px-6 pb-2',
+        round_booth: 'rounded-t-[999px] rounded-b-3xl pt-5 pb-3 px-5',
         bar: 'rounded-lg pt-3 pb-3 px-3',
+        curved_bar: 'rounded-t-[56px] rounded-b-2xl pt-4 pb-3 px-5',
+        high_top: 'rounded-full p-3',
+        picnic: 'rounded-lg py-4 px-4',
+        cabana: 'rounded-2xl p-4 border-dashed border-2',
       }[normalizedShape]
     : `${isRound ? 'rounded-2xl' : 'rounded-xl'} ${compact ? 'min-h-[68px] p-1.5' : 'min-h-[74px] p-2'}`;
 
@@ -173,9 +206,7 @@ const TableCard: React.FC<TableCardProps> = ({
         ...(classicCanvasSize
           ? { width: classicCanvasSize.width, height: classicCanvasSize.height }
           : {}),
-        ...(isHexagon
-          ? { clipPath: 'polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%)' }
-          : {}),
+        ...(clipPath ? { clipPath } : {}),
       }}
       className={`
         table-card group relative flex flex-col items-center justify-center
@@ -231,6 +262,29 @@ const TableCard: React.FC<TableCardProps> = ({
           <span aria-hidden="true" className="pointer-events-none absolute top-2 bottom-1 left-0 w-3.5 rounded-l-lg bg-black/[0.08] dark:bg-white/[0.12]" />
           <span aria-hidden="true" className="pointer-events-none absolute top-2 bottom-1 right-0 w-3.5 rounded-r-lg bg-black/[0.08] dark:bg-white/[0.12]" />
         </>
+      )}
+
+      {/* Picnic benches / Cabana posts / Curved bar rail (Classic canvas mode) */}
+      {isPicnic && (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute top-0 left-2 right-2 h-2.5 rounded-t-md bg-black/[0.1] dark:bg-white/[0.14]" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-2 right-2 h-2.5 rounded-b-md bg-black/[0.1] dark:bg-white/[0.14]" />
+        </>
+      )}
+      {isCabana && (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute top-1 left-1 w-2.5 h-2.5 rounded-full bg-current/35" />
+          <span aria-hidden="true" className="pointer-events-none absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-current/35" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-1 left-1 w-2.5 h-2.5 rounded-full bg-current/35" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full bg-current/35" />
+        </>
+      )}
+      {isCurvedBar && (
+        <span aria-hidden="true" className="pointer-events-none absolute -bottom-2.5 left-6 right-6 flex items-center justify-between">
+          {[0, 1, 2, 3, 4].map((idx) => (
+            <span key={idx} className="w-2.5 h-2.5 rounded-full border border-current/25 bg-white dark:bg-slate-800 shadow-xs" />
+          ))}
+        </span>
       )}
 
       {/* Bar counter rail & stool dots (Canvas view) */}

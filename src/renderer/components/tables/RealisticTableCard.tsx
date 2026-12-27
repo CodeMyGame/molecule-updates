@@ -232,21 +232,45 @@ const RealisticTableCard: React.FC<RealisticTableCardProps> = ({
           ? { left: 58, right: 16, top: 56, bottom: 16 }
           : shape === 'u_booth'
             ? { left: 50, right: 50, top: 54, bottom: 18 }
-            : shape === 'bar'
-              ? { left: 16, right: 16, top: 18, bottom: 42 }
-              : shape === 'round'
-                ? { left: 26, right: 26, top: 28, bottom: 26 }
-                : shape === 'hexagon'
-                  ? { left: 32, right: 32, top: 28, bottom: 28 }
-                  : shape === 'couple'
-                    ? { left: 38, right: 38, top: 16, bottom: 16 }
-                    : shape === 'banquet'
-                      ? { left: 32, right: 32, top: 28, bottom: 28 }
-                      : shape === 'oval'
-                        ? { left: 34, right: 34, top: 30, bottom: 28 }
-                        : shape === 'square'
-                          ? { left: 28, right: 28, top: 30, bottom: 28 }
-                          : { left: 18, right: 18, top: 30, bottom: 28 };
+            : shape === 'round_booth'
+              ? { left: 42, right: 42, top: 56, bottom: 26 }
+              : shape === 'l_table'
+                ? { left: 18, right: 26, top: 18, bottom: 64 }
+                : shape === 'u_table'
+                  ? { left: 32, right: 32, top: 20, bottom: 72 }
+                  : shape === 'curved_bar'
+                    ? { left: 34, right: 34, top: 22, bottom: 58 }
+                    : shape === 'high_top'
+                      ? { left: 34, right: 34, top: 34, bottom: 34 }
+                      : shape === 'picnic'
+                        ? { left: 18, right: 18, top: 40, bottom: 40 }
+                        : shape === 'cabana'
+                          ? { left: 38, right: 38, top: 46, bottom: 32 }
+                          : shape === 'bar'
+                            ? { left: 16, right: 16, top: 18, bottom: 42 }
+                            : shape === 'round'
+                              ? { left: 26, right: 26, top: 28, bottom: 26 }
+                              : shape === 'octagon'
+                                ? { left: 30, right: 30, top: 32, bottom: 32 }
+                                : shape === 'diamond'
+                                  ? { left: 34, right: 34, top: 34, bottom: 34 }
+                                  : shape === 'triangle'
+                                    ? { left: 40, right: 40, top: 46, bottom: 30 }
+                                    : shape === 'trapezoid'
+                                      ? { left: 36, right: 36, top: 30, bottom: 26 }
+                                      : shape === 'semicircle'
+                                        ? { left: 34, right: 34, top: 44, bottom: 18 }
+                                        : shape === 'hexagon'
+                                          ? { left: 32, right: 32, top: 28, bottom: 28 }
+                                          : shape === 'couple'
+                                            ? { left: 38, right: 38, top: 16, bottom: 16 }
+                                            : shape === 'banquet'
+                                              ? { left: 32, right: 32, top: 28, bottom: 28 }
+                                              : shape === 'oval'
+                                                ? { left: 34, right: 34, top: 30, bottom: 28 }
+                                                : shape === 'square'
+                                                  ? { left: 28, right: 28, top: 30, bottom: 28 }
+                                                  : { left: 18, right: 18, top: 30, bottom: 28 };
 
   const cap = Math.max(1, table.capacity || 4);
 
@@ -373,6 +397,542 @@ const RealisticTableCard: React.FC<RealisticTableCardProps> = ({
             <path d="M 38 56 Q 92 48 146 56" stroke="#7c502b" strokeOpacity={0.14} strokeWidth={1.1} fill="none" />
             <path d="M 38 72 Q 92 66 146 72" stroke="#7c502b" strokeOpacity={0.12} strokeWidth={1.1} fill="none" />
             <ellipse cx={74} cy={44} rx={28} ry={8} fill="#ffffff" fillOpacity={0.22} />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'octagon') {
+      const octPts = (cx: number, cy: number, r: number) =>
+        Array.from({ length: 8 }, (_, i) => {
+          const a = ((i * 45 + 22.5) * Math.PI) / 180;
+          return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`;
+        }).join(' ');
+      const angles = [0, 45, 90, 135, 180, 225, 270, 315];
+      return (
+        <svg viewBox="0 0 156 156" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-wood`} cx="35%" cy="30%" r="72%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="68%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </radialGradient>
+            <filter id={`${uid}-sh`} x="-25%" y="-25%" width="150%" height="150%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#0f172a" floodOpacity="0.22" />
+            </filter>
+          </defs>
+          {angles.map((ang) => {
+            const rad = ((ang - 90) * Math.PI) / 180;
+            return (
+              <Chair
+                key={ang}
+                x={78 + Math.cos(rad) * 58}
+                y={78 + Math.sin(rad) * 58}
+                rotate={ang}
+                p={p}
+                width={22}
+              />
+            );
+          })}
+          <g filter={`url(#${uid}-sh)`}>
+            <polygon points={octPts(78, 78, 52)} fill={p.woodEdge} strokeLinejoin="round" />
+            <polygon
+              points={octPts(78, 78, 49)}
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+              strokeLinejoin="round"
+            />
+            <polygon points={octPts(78, 78, 37)} fill="none" stroke="#7c502b" strokeOpacity={0.14} strokeWidth={1.1} />
+            <ellipse cx={66} cy={56} rx={19} ry={8} fill="#ffffff" fillOpacity={0.22} transform="rotate(-16 66 56)" />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'diamond') {
+      return (
+        <svg viewBox="0 0 152 152" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-wood`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="62%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </linearGradient>
+            <filter id={`${uid}-sh`} x="-25%" y="-25%" width="150%" height="150%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#0f172a" floodOpacity="0.22" />
+            </filter>
+          </defs>
+          <Chair x={40} y={40} rotate={-45} p={p} width={28} />
+          <Chair x={112} y={40} rotate={45} p={p} width={28} />
+          <Chair x={40} y={112} rotate={-135} p={p} width={28} />
+          <Chair x={112} y={112} rotate={135} p={p} width={28} />
+          <g filter={`url(#${uid}-sh)`} transform="rotate(45 76 76)">
+            <rect x={36} y={36} width={80} height={80} rx={12} fill={p.woodEdge} />
+            <rect
+              x={39}
+              y={39}
+              width={74}
+              height={74}
+              rx={10}
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+            />
+            <rect x={44} y={44} width={64} height={9} rx={4.5} fill="#ffffff" fillOpacity={0.22} />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'triangle') {
+      return (
+        <svg viewBox="0 0 156 140" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-wood`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="65%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </linearGradient>
+            <filter id={`${uid}-sh`} x="-25%" y="-25%" width="150%" height="150%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#0f172a" floodOpacity="0.22" />
+            </filter>
+          </defs>
+          <Chair x={42} y={62} rotate={-58} p={p} width={26} />
+          <Chair x={114} y={62} rotate={58} p={p} width={26} />
+          <Chair x={78} y={120} rotate={180} p={p} width={28} />
+          <g filter={`url(#${uid}-sh)`}>
+            <path d="M 78 14 L 138 112 Q 142 119 134 119 H 22 Q 14 119 18 112 Z" fill={p.woodEdge} strokeLinejoin="round" />
+            <path
+              d="M 78 19 L 134 110 Q 137 115 131 115 H 25 Q 19 115 22 110 Z"
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+              strokeLinejoin="round"
+            />
+            <ellipse cx={78} cy={52} rx={14} ry={6} fill="#ffffff" fillOpacity={0.2} />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'trapezoid') {
+      return (
+        <svg viewBox="0 0 180 124" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-wood`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="65%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </linearGradient>
+            <filter id={`${uid}-sh`} x="-15%" y="-20%" width="130%" height="140%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#0f172a" floodOpacity="0.22" />
+            </filter>
+          </defs>
+          <Chair x={68} y={18} rotate={0} p={p} width={26} />
+          <Chair x={112} y={18} rotate={0} p={p} width={26} />
+          <Chair x={54} y={106} rotate={180} p={p} width={26} />
+          <Chair x={90} y={106} rotate={180} p={p} width={26} />
+          <Chair x={126} y={106} rotate={180} p={p} width={26} />
+          <g filter={`url(#${uid}-sh)`}>
+            <polygon points="36,24 144,24 166,96 14,96" fill={p.woodEdge} strokeLinejoin="round" />
+            <polygon
+              points="39,27 141,27 161,93 19,93"
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+              strokeLinejoin="round"
+            />
+            <line x1={38} y1={52} x2={142} y2={52} stroke="#7c502b" strokeOpacity={0.13} strokeWidth={1.1} />
+            <line x1={30} y1={74} x2={150} y2={74} stroke="#7c502b" strokeOpacity={0.12} strokeWidth={1.1} />
+            <rect x={44} y={32} width={92} height={8} rx={4} fill="#ffffff" fillOpacity={0.22} />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'semicircle') {
+      return (
+        <svg viewBox="0 0 170 122" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-wood`} cx="50%" cy="80%" r="80%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="68%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </radialGradient>
+            <filter id={`${uid}-sh`} x="-15%" y="-20%" width="130%" height="140%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#0f172a" floodOpacity="0.22" />
+            </filter>
+          </defs>
+          <Chair x={46} y={34} rotate={-45} p={p} width={25} />
+          <Chair x={85} y={19} rotate={0} p={p} width={26} />
+          <Chair x={124} y={34} rotate={45} p={p} width={25} />
+          <g filter={`url(#${uid}-sh)`}>
+            <path d="M 16 104 A 69 69 0 0 1 154 104 Z" fill={p.woodEdge} />
+            <path
+              d="M 20 101 A 65 65 0 0 1 150 101 Z"
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+              strokeLinejoin="round"
+            />
+            <ellipse cx={85} cy={58} rx={28} ry={9} fill="#ffffff" fillOpacity={0.2} />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'l_table') {
+      return (
+        <svg viewBox="0 0 184 144" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-wood`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="65%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </linearGradient>
+            <filter id={`${uid}-sh`} x="-15%" y="-15%" width="130%" height="135%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3" floodColor="#0f172a" floodOpacity="0.22" />
+            </filter>
+          </defs>
+          <Chair x={60} y={16} rotate={0} p={p} width={24} />
+          <Chair x={112} y={16} rotate={0} p={p} width={24} />
+          <Chair x={156} y={48} rotate={90} p={p} width={24} />
+          <Chair x={116} y={84} rotate={180} p={p} width={24} />
+          <Chair x={84} y={108} rotate={90} p={p} width={24} />
+          <Chair x={18} y={100} rotate={-90} p={p} width={24} />
+          <g filter={`url(#${uid}-sh)`}>
+            <path
+              d="M 24 24 H 146 Q 154 24 154 32 V 68 Q 154 76 146 76 H 76 V 126 Q 76 134 68 134 H 32 Q 24 134 24 126 Z"
+              fill={p.woodEdge}
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 27 27 H 143 Q 151 27 151 35 V 65 Q 151 73 143 73 H 73 V 123 Q 73 131 65 131 H 35 Q 27 131 27 123 Z"
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+              strokeLinejoin="round"
+            />
+            <rect x={34} y={32} width={110} height={8} rx={4} fill="#ffffff" fillOpacity={0.22} />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'u_table') {
+      return (
+        <svg viewBox="0 0 212 148" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-wood`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="65%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </linearGradient>
+            <filter id={`${uid}-sh`} x="-15%" y="-15%" width="130%" height="135%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3" floodColor="#0f172a" floodOpacity="0.22" />
+            </filter>
+          </defs>
+          <Chair x={68} y={16} rotate={0} p={p} width={22} />
+          <Chair x={106} y={16} rotate={0} p={p} width={22} />
+          <Chair x={144} y={16} rotate={0} p={p} width={22} />
+          <Chair x={16} y={84} rotate={-90} p={p} width={22} />
+          <Chair x={16} y={116} rotate={-90} p={p} width={22} />
+          <Chair x={196} y={84} rotate={90} p={p} width={22} />
+          <Chair x={196} y={116} rotate={90} p={p} width={22} />
+          <g filter={`url(#${uid}-sh)`}>
+            <path
+              d="M 24 24 H 188 Q 194 24 194 30 V 130 Q 194 136 188 136 H 158 Q 152 136 152 130 V 66 H 60 V 130 Q 60 136 54 136 H 30 Q 24 136 24 130 Z"
+              fill={p.woodEdge}
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 27 27 H 185 Q 191 27 191 33 V 127 Q 191 133 185 133 H 161 Q 155 133 155 127 V 63 H 57 V 127 Q 57 133 51 133 H 33 Q 27 133 27 127 Z"
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+              strokeLinejoin="round"
+            />
+            <rect x={34} y={32} width={144} height={8} rx={4} fill="#ffffff" fillOpacity={0.22} />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'round_booth') {
+      return (
+        <svg viewBox="0 0 172 158" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-wood`} cx="35%" cy="30%" r="72%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="68%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </radialGradient>
+            <filter id={`${uid}-sh`} x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#0f172a" floodOpacity="0.24" />
+            </filter>
+          </defs>
+          {/* Curved semi-circular plush booth sofa wrapping the back */}
+          <g filter={`url(#${uid}-sh)`}>
+            <path
+              d="M 18 118 A 70 70 0 1 1 154 118"
+              fill="none"
+              stroke={isSelected ? '#2563eb' : p.woodEdge}
+              strokeWidth={34}
+              strokeLinecap="round"
+            />
+            <path
+              d="M 18 118 A 70 70 0 1 1 154 118"
+              fill="none"
+              stroke={p.cushion}
+              strokeWidth={26}
+              strokeLinecap="round"
+            />
+            <path
+              d="M 22 114 A 66 66 0 1 1 150 114"
+              fill="none"
+              stroke={p.cushionLight}
+              strokeOpacity={0.55}
+              strokeWidth={7}
+              strokeLinecap="round"
+            />
+            {/* Tufted radial seam ticks */}
+            {[-150, -110, -70, -30].map((deg) => {
+              const r = (deg * Math.PI) / 180;
+              return (
+                <line
+                  key={deg}
+                  x1={86 + Math.cos(r) * 56}
+                  y1={92 + Math.sin(r) * 56}
+                  x2={86 + Math.cos(r) * 80}
+                  y2={92 + Math.sin(r) * 80}
+                  stroke={p.accentDark}
+                  strokeOpacity={0.35}
+                  strokeWidth={1.3}
+                />
+              );
+            })}
+          </g>
+          {/* Center round dining table */}
+          <g filter={`url(#${uid}-sh)`}>
+            <circle cx={86} cy={98} r={46} fill={p.woodEdge} />
+            <circle
+              cx={86}
+              cy={98}
+              r={43}
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+            />
+            <ellipse cx={74} cy={78} rx={16} ry={7} fill="#ffffff" fillOpacity={0.22} transform="rotate(-16 74 78)" />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'curved_bar') {
+      const stoolAngles = [-145, -118, -90, -62, -35];
+      return (
+        <svg viewBox="0 0 224 126" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-counter`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="50%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </linearGradient>
+            <filter id={`${uid}-sh`} x="-10%" y="-20%" width="120%" height="145%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3" floodColor="#0f172a" floodOpacity="0.24" />
+            </filter>
+          </defs>
+          {/* Curved row of swivel bar stools */}
+          {stoolAngles.map((deg, idx) => {
+            const r = (deg * Math.PI) / 180;
+            const sx = 112 + Math.cos(r) * 90;
+            const sy = 128 + Math.sin(r) * 44;
+            return <BarStool key={idx} x={sx} y={sy} p={p} />;
+          })}
+          {/* Sweeping curved bar counter */}
+          <g filter={`url(#${uid}-sh)`}>
+            <path
+              d="M 22 72 Q 112 4 202 72"
+              fill="none"
+              stroke={isSelected ? '#2563eb' : '#3f2818'}
+              strokeWidth={46}
+              strokeLinecap="round"
+            />
+            <path
+              d="M 24 72 Q 112 6 200 72"
+              fill="none"
+              stroke={`url(#${uid}-counter)`}
+              strokeWidth={39}
+              strokeLinecap="round"
+            />
+            <path
+              d="M 32 63 Q 112 10 192 63"
+              fill="none"
+              stroke="#ffffff"
+              strokeOpacity={0.22}
+              strokeWidth={6}
+              strokeLinecap="round"
+            />
+            <path
+              d="M 24 72 Q 112 6 200 72"
+              fill="none"
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+              strokeOpacity={0.55}
+              strokeLinecap="round"
+            />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'high_top') {
+      return (
+        <svg viewBox="0 0 132 132" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-wood`} cx="35%" cy="30%" r="72%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="68%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </radialGradient>
+            <filter id={`${uid}-sh`} x="-25%" y="-25%" width="150%" height="150%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#0f172a" floodOpacity="0.24" />
+            </filter>
+          </defs>
+          <BarStool x={66} y={17} p={p} />
+          <BarStool x={66} y={115} p={p} />
+          <BarStool x={17} y={66} p={p} />
+          <BarStool x={115} y={66} p={p} />
+          <g filter={`url(#${uid}-sh)`}>
+            <circle cx={66} cy={66} r={37} fill="#3f2818" />
+            <circle
+              cx={66}
+              cy={66}
+              r={34}
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+            />
+            <ellipse cx={54} cy={50} rx={13} ry={6} fill="#ffffff" fillOpacity={0.22} transform="rotate(-18 54 50)" />
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'picnic') {
+      return (
+        <svg viewBox="0 0 192 134" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-wood`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="55%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </linearGradient>
+            <filter id={`${uid}-sh`} x="-15%" y="-20%" width="130%" height="140%">
+              <feDropShadow dx="0" dy="2.5" stdDeviation="2.8" floodColor="#0f172a" floodOpacity="0.22" />
+            </filter>
+          </defs>
+          {/* Steel/wood cross-frame braces */}
+          <rect x={42} y={16} width={10} height={102} rx={3} fill="#5c4028" />
+          <rect x={140} y={16} width={10} height={102} rx={3} fill="#5c4028" />
+          {/* Top attached wooden bench */}
+          <g filter={`url(#${uid}-sh)`}>
+            <rect x={10} y={10} width={172} height={22} rx={5} fill={p.cushion} stroke={p.accentDark} strokeWidth={1.2} />
+            <line x1={14} y1={21} x2={178} y2={21} stroke="#4a311c" strokeOpacity={0.25} strokeWidth={1} />
+          </g>
+          {/* Bottom attached wooden bench */}
+          <g filter={`url(#${uid}-sh)`}>
+            <rect x={10} y={102} width={172} height={22} rx={5} fill={p.cushion} stroke={p.accentDark} strokeWidth={1.2} />
+            <line x1={14} y1={113} x2={178} y2={113} stroke="#4a311c" strokeOpacity={0.25} strokeWidth={1} />
+          </g>
+          {/* Slatted wooden picnic tabletop */}
+          <g filter={`url(#${uid}-sh)`}>
+            <rect x={10} y={38} width={172} height={58} rx={7} fill={p.woodEdge} />
+            <rect
+              x={13}
+              y={41}
+              width={166}
+              height={52}
+              rx={5.5}
+              fill={`url(#${uid}-wood)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+            />
+            {[54, 67, 80].map((sy) => (
+              <line key={sy} x1={15} y1={sy} x2={177} y2={sy} stroke="#6b4423" strokeOpacity={0.26} strokeWidth={1.1} />
+            ))}
+          </g>
+        </svg>
+      );
+    }
+
+    if (shape === 'cabana') {
+      return (
+        <svg viewBox="0 0 196 148" className="w-full h-full block overflow-visible" aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-deck`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={p.woodLight} />
+              <stop offset="60%" stopColor={p.wood} />
+              <stop offset="100%" stopColor={p.woodEdge} />
+            </linearGradient>
+            <filter id={`${uid}-sh`} x="-15%" y="-15%" width="130%" height="135%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3.4" floodColor="#0f172a" floodOpacity="0.25" />
+            </filter>
+          </defs>
+          {/* Outdoor deck base & draped canopy frame */}
+          <g filter={`url(#${uid}-sh)`}>
+            <rect
+              x={12}
+              y={12}
+              width={172}
+              height={124}
+              rx={14}
+              fill={`url(#${uid}-deck)`}
+              stroke={selectedRing}
+              strokeWidth={selectedWidth}
+            />
+            {/* Lounge mattress / daybed cushion */}
+            <rect x={24} y={22} width={148} height={104} rx={10} fill="#ffffff" fillOpacity={0.72} stroke={p.accentDark} strokeOpacity={0.35} strokeWidth={1} />
+            {/* Status-tinted soft throw runner */}
+            <rect x={26} y={40} width={144} height={70} rx={8} fill={p.cushion} fillOpacity={0.32} />
+            {/* 3 plush backrest pillows along the top */}
+            {[30, 77, 124].map((px) => (
+              <rect
+                key={px}
+                x={px}
+                y={25}
+                width={42}
+                height={18}
+                rx={6}
+                fill={p.cushion}
+                stroke={p.accentDark}
+                strokeWidth={1}
+              />
+            ))}
+            {/* Dashed translucent canopy curtain guide */}
+            <rect
+              x={18}
+              y={18}
+              width={160}
+              height={112}
+              rx={11}
+              fill="none"
+              stroke={p.woodEdge}
+              strokeOpacity={0.45}
+              strokeWidth={1.3}
+              strokeDasharray="6 4"
+            />
+            {/* 4 wooden corner canopy posts */}
+            {[
+              [14, 14],
+              [182, 14],
+              [14, 134],
+              [182, 134],
+            ].map(([cx, cy], idx) => (
+              <circle key={idx} cx={cx} cy={cy} r={6.5} fill="#4a311c" stroke={p.woodLight} strokeWidth={1.4} />
+            ))}
           </g>
         </svg>
       );
@@ -941,9 +1501,17 @@ const RealisticTableCard: React.FC<RealisticTableCardProps> = ({
                 ? 'top-[44px] left-[115px]'
                 : shape === 'u_booth'
                   ? 'top-[42px]'
-                  : shape === 'bar'
-                    ? 'top-[3px]'
-                    : '-top-1.5'
+                  : shape === 'round_booth'
+                    ? 'top-[43px]'
+                    : shape === 'picnic'
+                      ? 'top-[28px]'
+                      : shape === 'cabana'
+                        ? 'top-[4px]'
+                        : shape === 'curved_bar'
+                          ? 'top-[12px]'
+                          : shape === 'bar'
+                            ? 'top-[3px]'
+                            : '-top-1.5'
         } ${p.badgeClass} ${isSelected ? 'ring-2 ring-white shadow-md' : ''}`}
       >
         {isHold && <Pause size={8} className="fill-current shrink-0" />}
@@ -1019,17 +1587,29 @@ const RealisticTableCard: React.FC<RealisticTableCardProps> = ({
           className={`absolute z-30 p-0.5 rounded bg-white/80 dark:bg-slate-900/80 text-stone-700 dark:text-gray-200 hover:text-blue-600 shadow-xs opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing touch-none transition-opacity ${
             shape === 'bar'
               ? 'top-[22px] right-4'
-              : shape === 'sofa'
-                ? 'bottom-[15px] right-[32px]'
-                : shape === 'double_booth'
-                  ? 'bottom-[44px] right-[28px]'
-                  : shape === 'l_sofa'
-                    ? 'bottom-[16px] right-[18px]'
-                    : shape === 'u_booth'
-                      ? 'bottom-[18px] right-[52px]'
-                      : shape === 'round' || shape === 'oval' || shape === 'hexagon' || shape === 'couple'
-                        ? 'bottom-[24px] right-[26px]'
-                        : 'bottom-[30px] right-[18px]'
+              : shape === 'curved_bar'
+                ? 'top-[34px] right-[32px]'
+                : shape === 'sofa'
+                  ? 'bottom-[15px] right-[32px]'
+                  : shape === 'double_booth'
+                    ? 'bottom-[44px] right-[28px]'
+                    : shape === 'l_sofa'
+                      ? 'bottom-[16px] right-[18px]'
+                      : shape === 'u_booth'
+                        ? 'bottom-[18px] right-[52px]'
+                        : shape === 'round_booth'
+                          ? 'bottom-[24px] right-[48px]'
+                          : shape === 'picnic'
+                            ? 'bottom-[42px] right-[16px]'
+                            : shape === 'cabana'
+                              ? 'bottom-[18px] right-[22px]'
+                              : shape === 'l_table'
+                                ? 'bottom-[74px] right-[36px]'
+                                : shape === 'u_table'
+                                  ? 'bottom-[86px] right-[22px]'
+                                  : shape === 'round' || shape === 'oval' || shape === 'hexagon' || shape === 'octagon' || shape === 'couple' || shape === 'high_top'
+                                    ? 'bottom-[24px] right-[26px]'
+                                    : 'bottom-[30px] right-[18px]'
           }`}
         >
           <GripVertical size={11} />

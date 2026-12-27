@@ -44,6 +44,71 @@ export const TableShapeIcon: React.FC<TableShapeIconProps> = ({ shape, className
           />
         </svg>
       );
+    case 'octagon':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <polygon
+            points="10,3 18,3 23,8 23,16 18,21 10,21 5,16 5,8"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+        </svg>
+      );
+    case 'diamond':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <polygon
+            points="14,2.5 24,12 14,21.5 4,12"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+        </svg>
+      );
+    case 'triangle':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <polygon
+            points="14,3 25,20 3,20"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+        </svg>
+      );
+    case 'trapezoid':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <polygon
+            points="7,5 21,5 25,19 3,19"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+        </svg>
+      );
+    case 'semicircle':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M3.5 18 A10.5 10.5 0 0 1 24.5 18 Z"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+        </svg>
+      );
     case 'couple':
       return (
         <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
@@ -64,6 +129,32 @@ export const TableShapeIcon: React.FC<TableShapeIconProps> = ({ shape, className
           <circle cx="20" cy="20.5" r="1.4" fill="currentColor" />
           <circle cx="1.8" cy="12" r="1.4" fill="currentColor" />
           <circle cx="26.2" cy="12" r="1.4" fill="currentColor" />
+        </svg>
+      );
+    case 'l_table':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M4 4 H24 V11 H11 V20 H4 Z"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+        </svg>
+      );
+    case 'u_table':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M3 4 H25 V20 H19 V10 H9 V20 H3 Z"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
         </svg>
       );
     case 'sofa':
@@ -115,6 +206,19 @@ export const TableShapeIcon: React.FC<TableShapeIconProps> = ({ shape, className
           <rect x="10.5" y="10" width="7" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.6" fill="currentColor" fillOpacity="0.1" />
         </svg>
       );
+    case 'round_booth':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M4 17 A10 10 0 1 1 24 17"
+            stroke="currentColor"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <circle cx="14" cy="14" r="5.5" stroke="currentColor" strokeWidth="1.8" fill="currentColor" fillOpacity="0.14" />
+        </svg>
+      );
     case 'bar':
       return (
         <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
@@ -122,6 +226,50 @@ export const TableShapeIcon: React.FC<TableShapeIconProps> = ({ shape, className
           <circle cx="6.5" cy="18" r="1.8" fill="currentColor" />
           <circle cx="14" cy="18" r="1.8" fill="currentColor" />
           <circle cx="21.5" cy="18" r="1.8" fill="currentColor" />
+        </svg>
+      );
+    case 'curved_bar':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M3 13 Q14 2 25 13"
+            stroke="currentColor"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <circle cx="7" cy="18" r="1.7" fill="currentColor" />
+          <circle cx="14" cy="15.5" r="1.7" fill="currentColor" />
+          <circle cx="21" cy="18" r="1.7" fill="currentColor" />
+        </svg>
+      );
+    case 'high_top':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <circle cx="14" cy="12" r="5.5" stroke="currentColor" strokeWidth="2" fill="currentColor" fillOpacity="0.14" />
+          <circle cx="5.5" cy="12" r="2" fill="currentColor" />
+          <circle cx="22.5" cy="12" r="2" fill="currentColor" />
+          <circle cx="14" cy="3.5" r="2" fill="currentColor" />
+          <circle cx="14" cy="20.5" r="2" fill="currentColor" />
+        </svg>
+      );
+    case 'picnic':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <rect x="2" y="3" width="24" height="3.2" rx="1" fill="currentColor" fillOpacity="0.5" stroke="currentColor" strokeWidth="1" />
+          <rect x="2" y="8.5" width="24" height="7" rx="1.2" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.6" />
+          <rect x="2" y="17.8" width="24" height="3.2" rx="1" fill="currentColor" fillOpacity="0.5" stroke="currentColor" strokeWidth="1" />
+        </svg>
+      );
+    case 'cabana':
+      return (
+        <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+          <rect x="3" y="4" width="22" height="16" rx="2.5" stroke="currentColor" strokeWidth="1.8" fill="currentColor" fillOpacity="0.14" />
+          <circle cx="4.5" cy="5.5" r="1.8" fill="currentColor" />
+          <circle cx="23.5" cy="5.5" r="1.8" fill="currentColor" />
+          <circle cx="4.5" cy="18.5" r="1.8" fill="currentColor" />
+          <circle cx="23.5" cy="18.5" r="1.8" fill="currentColor" />
+          <rect x="8" y="8" width="12" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5" />
         </svg>
       );
     case 'rectangle':
@@ -149,7 +297,13 @@ const TableShapePicker: React.FC<TableShapePickerProps> = ({
   const active = normalizeTableShape(value);
 
   return (
-    <div className={compact ? 'grid grid-cols-4 gap-1' : 'grid grid-cols-4 gap-1.5'}>
+    <div
+      className={
+        compact
+          ? 'grid grid-cols-4 gap-1 max-h-[196px] overflow-y-auto pr-0.5'
+          : 'grid grid-cols-4 gap-1.5 max-h-[268px] overflow-y-auto pr-1'
+      }
+    >
       {TABLE_SHAPES.map((def) => {
         const isSelected = active === def.value;
         const label = t(def.labelKey, def.label);
@@ -160,7 +314,7 @@ const TableShapePicker: React.FC<TableShapePickerProps> = ({
             onClick={() => onChange(def.value)}
             title={label}
             className={`flex flex-col items-center justify-center rounded-lg border transition-all ${
-              compact ? 'py-1.5 px-1 gap-0.5 text-[9.5px]' : 'py-2 px-1 gap-1 text-[10.5px]'
+              compact ? 'py-1.5 px-1 gap-0.5 text-[9px]' : 'py-2 px-1 gap-1 text-[10px]'
             } font-medium ${
               isSelected
                 ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-700 dark:text-blue-300 ring-1 ring-blue-400'
