@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { Printer } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -20,6 +20,7 @@ interface BillPreviewProps {
   orderId?: number | null;
   customerPhone?: string;
   coinInfo?: { earned: number; redeemed: number };
+  autoPrint?: boolean;
 }
 
 interface RestaurantInfo {
@@ -67,7 +68,7 @@ function formatRupees(paise: number): string {
 
 // ── component ─────────────────────────────────────────────────────────────────
 
-const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, customerPhone, coinInfo }) => {
+const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, customerPhone, coinInfo, autoPrint = false }) => {
   const { t } = useTranslation();
   const taxTerms = useTaxTerminology();
   const cart = useBillingStore((s) => s.cart);
@@ -99,10 +100,13 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
   const [qrStyle, setQrStyle] = useState<QrStyle>('square');
   const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string | null>(null);
   const [billTimestamp, setBillTimestamp] = useState<string>(() => new Date().toISOString());
+  const [printDataReady, setPrintDataReady] = useState(false);
+  const autoPrintStarted = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return;
-    ipc<RestaurantInfo>(window.electronAPI.settings.getRestaurant())
+    setPrintDataReady(false);
+    const restaurantPromise = ipc<RestaurantInfo>(window.electronAPI.settings.getRestaurant())
       .then((info) => {
         if (info) {
           setRestaurant(info);
@@ -113,23 +117,27 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
       .then((url) => { if (url) setLogoDataUrl(url); })
       .catch(() => setLogoDataUrl(null));
 
+    let tablePromise: Promise<unknown>;
     if (orderType === 'dine_in' && selectedTableId) {
-      ipc<Array<{ id: number; name: string }>>(window.electronAPI.tables.getAll())
+      tablePromise = ipc<Array<{ id: number; name: string }>>(window.electronAPI.tables.getAll())
         .then((list) => setTableName(list?.find((tb) => tb.id === selectedTableId)?.name ?? null))
         .catch(() => setTableName(null));
     } else {
       setTableName(null);
+      tablePromise = Promise.resolve();
     }
 
+    let orderPromise: Promise<unknown>;
     if (orderId && window.electronAPI?.orders?.getById) {
-      ipc<{ createdAt?: string }>(window.electronAPI.orders.getById(orderId))
+      orderPromise = ipc<{ createdAt?: string }>(window.electronAPI.orders.getById(orderId))
         .then((ord) => setBillTimestamp(ord?.createdAt || new Date().toISOString()))
         .catch(() => setBillTimestamp(new Date().toISOString()));
     } else {
       setBillTimestamp(new Date().toISOString());
+      orderPromise = Promise.resolve();
     }
 
-    Promise.all([
+    const printSettingsPromise = Promise.all([
       ipc<string | null>(window.electronAPI.settings.get('bill_item_style')),
       ipc<string | null>(window.electronAPI.settings.get('bill_layout')),
       ipc<string | null>(window.electronAPI.settings.get('dynamic_qr_bill')),
@@ -151,6 +159,8 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
       setPrintLineWidth(computePrintLineWidth(paperVal, mode, fontSize));
       setRasterWordWrap(mode === 'raster' && !!fontSize && fontSize !== 'small');
     }).catch(() => {});
+    Promise.all([restaurantPromise, tablePromise, orderPromise, printSettingsPromise])
+      .then(() => setPrintDataReady(true));
   }, [isOpen, orderId, orderType, selectedTableId]);
 
   // Display value for the table field: only for dine_in, prefer table name, fall back to id.
@@ -421,6 +431,16 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
     }
   };
 
+  useEffect(() => {
+    if (!isOpen || !autoPrint) {
+      autoPrintStarted.current = false;
+      return;
+    }
+    if (!printDataReady || autoPrintStarted.current) return;
+    autoPrintStarted.current = true;
+    void handlePrint().finally(onClose);
+  }, [autoPrint, handlePrint, isOpen, onClose, printDataReady]);
+
   // ── styled visual preview (non-raster: fixed; raster: follows field layout) ──
   const Row = ({ label, value, bold }: { label: string; value: string; bold?: boolean }) => (
     <div className={`flex justify-between items-baseline gap-2 py-0.5 ${bold ? 'font-semibold' : ''}`}>
@@ -573,7 +593,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
 
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen={isOpen && !autoPrint}
       onClose={onClose}
       title={t('bill.preview')}
       size="md"
