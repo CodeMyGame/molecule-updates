@@ -327,9 +327,9 @@ const KitchenDisplay: React.FC = () => {
     <div className="h-full flex flex-col bg-gray-100 dark:bg-slate-950 text-gray-900 dark:text-white overflow-hidden select-none">
       {/* Enterprise Header */}
       <header className="flex-shrink-0 bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 shadow-2xs">
-        <div className="flex items-center justify-between px-5 py-2.5 gap-4">
+        <div className="flex flex-wrap items-center justify-between px-3 sm:px-5 py-2.5 gap-x-4 gap-y-2">
           {/* Left: Branding & Live Sync indicator */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="order-1 flex items-center gap-3 shrink-0">
             <div className="w-9 h-9 rounded-xl bg-blue-600/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shadow-2xs">
               <MonitorPlay size={20} />
             </div>
@@ -347,7 +347,7 @@ const KitchenDisplay: React.FC = () => {
           </div>
 
           {/* Center: Station Filter Capsule */}
-          <div className="flex-1 flex justify-center">
+          <div className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 flex justify-start sm:justify-center min-w-0">
             <StationFilter
               selectedStation={selectedStation}
               onSelect={setStation}
@@ -356,7 +356,7 @@ const KitchenDisplay: React.FC = () => {
           </div>
 
           {/* Right Controls: Sound, Manual Refresh, Fullscreen, Clock */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="order-2 sm:order-3 w-full sm:w-auto flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={() => {
                 setSoundEnabled(!soundEnabled);
@@ -404,25 +404,25 @@ const KitchenDisplay: React.FC = () => {
             <button
               onClick={fetchKOTs}
               disabled={loading}
-              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-700 disabled:opacity-50"
+              className="min-h-[38px] min-w-[38px] p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-700 disabled:opacity-50"
               title={t('common.refresh')}
             >
               <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
             </button>
             <button
               onClick={toggleFullscreen}
-              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-700"
+              className="min-h-[38px] min-w-[38px] p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-700"
               title={isFullscreen ? t('kitchen.exitFullscreen', 'Exit Fullscreen') : t('kitchen.fullscreen', 'Fullscreen')}
             >
               {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
             </button>
-            <div className="h-6 w-px bg-gray-200 dark:bg-slate-700 mx-1" />
-            <KitchenClock />
+            <div className="hidden sm:block h-6 w-px bg-gray-200 dark:bg-slate-700 mx-1" />
+            <div className="hidden sm:block"><KitchenClock /></div>
           </div>
         </div>
 
         {/* Status Queue Filter Ribbon */}
-        <div className="px-5 py-2 bg-gray-50/90 dark:bg-slate-900/90 border-t border-gray-200/80 dark:border-slate-800 flex items-center justify-between gap-4">
+        <div className="px-3 sm:px-5 py-2 bg-gray-50/90 dark:bg-slate-900/90 border-t border-gray-200/80 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {/* All */}
             <button
