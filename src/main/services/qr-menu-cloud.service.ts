@@ -11,14 +11,13 @@ import {
 import { logger } from '../utils/logger';
 
 const DEFAULT_SUPABASE_URL = 'https://bkziskyecxiozsdmmrfs.supabase.co';
-const DEFAULT_SUPABASE_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJremlza3llY3hpb3pzZG1tcmZzIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4Mzg0ODA2NiwiZXhwIjoyMDk5NDI0MDY2fQ.domv36LXFSXYZrlEWph9ZcKQtwusK4ZbPcr_0pH-e_I';
 const DEFAULT_SUPABASE_BUCKET = 'molecule-storage';
 
 const DEFAULT_CLOUD_DOMAIN = 'https://molecule-e2e95.web.app';
 
 export interface QrMenuPublishResult {
   success: boolean;
+  error?: string;
   slug: string;
   webUrl: string;
   publicJsonUrl: string;
@@ -51,8 +50,26 @@ export async function publishQrMenuToCloud(overrideSlug?: string): Promise<QrMen
 
   // 1. Upload to Supabase Storage (publicly accessible CDN bucket)
   const supabaseUrl = process.env.MAIN_VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL;
-  const supabaseKey = process.env.MAIN_VITE_SUPABASE_KEY || DEFAULT_SUPABASE_KEY;
+  const supabaseKey =
+    (typeof import.meta !== 'undefined' && (import.meta as any).env && (import.meta as any).env.MAIN_VITE_SUPABASE_KEY) ||
+    process.env.MAIN_VITE_SUPABASE_KEY ||
+    '';
   const bucket = process.env.MAIN_VITE_SUPABASE_BUCKET || DEFAULT_SUPABASE_BUCKET;
+
+  if (!supabaseKey) {
+    logger.warn('QR menu cloud publish skipped: MAIN_VITE_SUPABASE_KEY is not configured');
+    const cloudDomain = (settingsRepo.get('qr_menu_cloud_domain') || DEFAULT_CLOUD_DOMAIN).replace(/\/+$/, '');
+    return {
+      success: false,
+      error: 'Supabase storage is not configured',
+      slug,
+      webUrl: `${cloudDomain}/m/${slug}`,
+      publicJsonUrl: `${supabaseUrl}/storage/v1/object/public/${bucket}/menus/${slug}.json`,
+      updatedAt: now,
+      itemCount: data.items.length,
+      categoryCount: data.categories.length,
+    };
+  }
 
   const targetObject = `menus/${slug}.json`;
   const uploadEndpoint = `${supabaseUrl}/storage/v1/object/${bucket}/${targetObject}`;

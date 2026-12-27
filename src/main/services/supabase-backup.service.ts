@@ -9,7 +9,6 @@ import { getDb } from '../db/connection';
 import { logger } from '../utils/logger';
 
 const DEFAULT_SUPABASE_URL = 'https://bkziskyecxiozsdmmrfs.supabase.co';
-const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJremlza3llY3hpb3pzZG1tcmZzIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4Mzg0ODA2NiwiZXhwIjoyMDk5NDI0MDY2fQ.domv36LXFSXYZrlEWph9ZcKQtwusK4ZbPcr_0pH-e_I';
 const DEFAULT_SUPABASE_BUCKET = 'molecule-storage';
 
 const supabaseUrl =
@@ -20,7 +19,7 @@ const supabaseUrl =
 const supabaseKey =
   (typeof import.meta !== 'undefined' && (import.meta as any).env && (import.meta as any).env.MAIN_VITE_SUPABASE_KEY) ||
   process.env.MAIN_VITE_SUPABASE_KEY ||
-  DEFAULT_SUPABASE_KEY;
+  '';
 
 const supabaseBucket =
   (typeof import.meta !== 'undefined' && (import.meta as any).env && (import.meta as any).env.MAIN_VITE_SUPABASE_BUCKET) ||
