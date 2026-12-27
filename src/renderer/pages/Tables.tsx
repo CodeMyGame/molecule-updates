@@ -22,6 +22,7 @@ import {
   Banknote,
   QrCode,
   Search,
+  Armchair,
 } from 'lucide-react';
 import TransferMergeModal from '../components/tables/TransferMergeModal';
 import { TableStatus } from '../../shared/enums';
@@ -36,6 +37,12 @@ import { formatCurrency, formatElapsedDuration } from '../lib/formatters';
 import { computeAutoCanvasPositions } from '../lib/tableLayout';
 import { useLocaleCurrencyIcon } from '../hooks/useLocaleCurrencyIcon';
 import TableLayout from '../components/tables/TableLayout';
+import TableShapePicker from '../components/tables/TableShapePicker';
+import {
+  getTableShapeDef,
+  normalizeTableShape,
+  type TableShape,
+} from '../../shared/tableShapes';
 import Button from '../components/common/Button';
 import Modal from '../components/common/Modal';
 import ParcelNameModal from '../components/billing/ParcelNameModal';
@@ -202,6 +209,25 @@ const Tables: React.FC = () => {
       return 'grid';
     }
   });
+  const [realisticCanvas, setRealisticCanvas] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('tables.realisticCanvas');
+      return raw === null ? true : raw === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleRealisticCanvas = () => {
+    setRealisticCanvas((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tables.realisticCanvas', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const handleLayoutViewModeChange = (mode: 'grid' | 'canvas') => {
     setLayoutViewMode(mode);
     try {
@@ -776,7 +802,7 @@ const Tables: React.FC = () => {
     setTableForm({
       name: table.name,
       capacity: table.capacity,
-      shape: table.shape,
+      shape: normalizeTableShape(table.shape),
       posX: table.posX,
       posY: table.posY,
     });
@@ -905,6 +931,29 @@ const Tables: React.FC = () => {
       // error handled by hook
     }
   };
+
+  const handleShapeChange = useCallback(
+    async (table: Table, shape: TableShape) => {
+      if (normalizeTableShape(table.shape) === shape) return;
+      try {
+        await updateTable({ id: table.id, shape });
+        setSelectedTable((prev) =>
+          prev && prev.id === table.id ? { ...prev, shape } : prev
+        );
+        const def = getTableShapeDef(shape);
+        toast.success(
+          t('tables.shapeUpdated', {
+            name: table.name,
+            shape: t(def.labelKey, def.label),
+            defaultValue: '{{name}} shape set to {{shape}}',
+          })
+        );
+      } catch (err: any) {
+        toast.error(err?.message ?? t('tables.shapeUpdateFailed', 'Failed to update table shape'));
+      }
+    },
+    [updateTable, t]
+  );
 
   const handleTableReorder = async (orderedIds: number[]) => {
     try {
@@ -1059,6 +1108,24 @@ const Tables: React.FC = () => {
               {t('tables.viewCanvas', 'Canvas')}
             </button>
           </div>
+
+          {/* Realistic furniture toggle (Canvas view) */}
+          {layoutViewMode === 'canvas' && (
+            <button
+              type="button"
+              onClick={handleToggleRealisticCanvas}
+              aria-pressed={realisticCanvas}
+              title={t('tables.realisticToggleTooltip', 'Toggle realistic top-down furniture shapes')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+                realisticCanvas
+                  ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 shadow-xs'
+                  : 'bg-gray-50 dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:text-gray-900'
+              }`}
+            >
+              <Armchair size={12} />
+              <span>{t('tables.realisticView', 'Realistic')}</span>
+            </button>
+          )}
 
           <button
             onClick={() => navigate('/qr-menu')}
@@ -1278,6 +1345,7 @@ const Tables: React.FC = () => {
             onTableClick={handleTableClick}
             onTableContextMenu={handleTableContextMenu}
             viewMode={layoutViewMode}
+            realisticCanvas={realisticCanvas}
             onTableDragEnd={handleTableDragEnd}
             onTableReorder={handleTableReorder}
             onResetOrder={handleResetOrder}
@@ -1349,6 +1417,17 @@ const Tables: React.FC = () => {
                 setTableForm((f) => ({ ...f, capacity: parseInt(e.target.value) || 1 }))
               }
               className="w-full px-2.5 py-1.5 border border-gray-300 rounded-md text-xs focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none"
+            />
+          </div>
+
+          {/* Shape */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+              {t('tables.shapeLabel', 'Table Shape')}
+            </label>
+            <TableShapePicker
+              value={tableForm.shape}
+              onChange={(shape) => setTableForm((f) => ({ ...f, shape }))}
             />
           </div>
         </div>
@@ -1590,6 +1669,18 @@ const Tables: React.FC = () => {
               </div>
             </div>
 
+            {/* Change shape (canvas floor plan silhouette) */}
+            <div>
+              <p className="text-xs text-gray-500 mb-2 font-medium uppercase tracking-wide">
+                {t('tables.shapeLabel', 'Table Shape')}
+              </p>
+              <TableShapePicker
+                value={selectedTable.shape}
+                onChange={(shape) => void handleShapeChange(selectedTable, shape)}
+                compact
+              />
+            </div>
+
             {/* Edit / Delete */}
             <div className="flex gap-2 pt-2 border-t border-gray-100">
               <Button
@@ -1646,10 +1737,10 @@ const Tables: React.FC = () => {
           onContextMenu={(e) => { e.preventDefault(); setTableContextMenu(null); }}
         >
           <div
-            className="absolute bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[200px] context-menu-enter"
+            className="absolute bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-gray-200 dark:border-slate-700 py-1 min-w-[264px] context-menu-enter"
             style={{
-              left: Math.min(tableContextMenu.x, window.innerWidth - 220),
-              top: Math.min(tableContextMenu.y, window.innerHeight - 280),
+              left: Math.min(tableContextMenu.x, window.innerWidth - 284),
+              top: Math.min(tableContextMenu.y, window.innerHeight - 430),
             }}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
@@ -1690,6 +1781,21 @@ const Tables: React.FC = () => {
                 <div className="border-t border-gray-100 my-1" />
               </>
             )}
+
+            <div className="px-3 py-2 border-b border-gray-100 dark:border-slate-800">
+              <p className="text-[10px] uppercase tracking-wide text-gray-400 font-semibold mb-1.5">
+                {t('tables.shapeLabel', 'Table Shape')}
+              </p>
+              <TableShapePicker
+                value={tableContextMenu.table.shape}
+                onChange={(shape) => {
+                  const tbl = tableContextMenu.table;
+                  setTableContextMenu(null);
+                  void handleShapeChange(tbl, shape);
+                }}
+                compact
+              />
+            </div>
 
             <button
               disabled={tableContextMenu.table.status === 'occupied'}

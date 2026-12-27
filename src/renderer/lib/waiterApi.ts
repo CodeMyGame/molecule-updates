@@ -94,9 +94,14 @@ export const waiterApi = {
     request<{ ok: true }>(`/api/tables/${tableId}/claim`, { method: 'POST', body: '{}' }),
   getOrderByTable: (tableId: number) => request<any | null>(`/api/orders/by-table/${tableId}`),
   createOrder: (data: any) => request<any>('/api/orders', { method: 'POST', body: JSON.stringify(data) }),
-  addItemsToOrder: (orderId: number, items: any[]) =>
+  addItemsToOrder: (orderId: number, items: any[], printKot = false) =>
     request<any>(`/api/orders/${orderId}/items`, {
       method: 'POST',
-      body: JSON.stringify({ items }),
+      body: JSON.stringify({ items, printKot }),
+    }),
+  printLatestKot: (orderId: number) =>
+    request<{ ok: true; printed: boolean; kotId: number }>(`/api/orders/${orderId}/print-kot`, {
+      method: 'POST',
+      body: '{}',
     }),
 };

@@ -86,7 +86,7 @@ export function getItems(categoryId?: number): (MenuItem & { categoryName: strin
     sql += ' WHERE mi.category_id = ?';
     params.push(categoryId);
   }
-  sql += ' ORDER BY mi.is_pinned DESC, mi.sort_order';
+  sql += ' ORDER BY mi.is_pinned DESC, mi.sort_order, mi.id';
 
   const rows = db.prepare(sql).all(...params) as any[];
   return rows.map((row) => ({
@@ -613,6 +613,22 @@ export function togglePin(id: number): MenuItem | undefined {
   db.prepare('UPDATE menu_items SET is_pinned = 1 - is_pinned WHERE id = ?').run(id);
   const row = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(id) as any;
   return row ? mapItem(row) : undefined;
+}
+
+export function reorderItems(orderedIds: number[]): void {
+  const db = getDb();
+  const stmt = db.prepare("UPDATE menu_items SET sort_order = ?, updated_at = datetime('now') WHERE id = ?");
+  const tx = db.transaction(() => {
+    orderedIds.forEach((id, index) => {
+      stmt.run(index, id);
+    });
+  });
+  tx();
+}
+
+export function resetItemOrder(categoryId: number): void {
+  const db = getDb();
+  db.prepare("UPDATE menu_items SET sort_order = 0, updated_at = datetime('now') WHERE category_id = ?").run(categoryId);
 }
 
 export function replaceMenu(data: { categories: any[]; items: any[]; addonGroups: any[] }): void {

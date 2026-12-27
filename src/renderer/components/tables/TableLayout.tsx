@@ -5,9 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { TableStatus } from '../../../shared/enums';
 import type { Table } from '../../../shared/types/table.types';
 import TableCard from './TableCard';
+import RealisticTableCard from './RealisticTableCard';
 import { compareTableNames, formatCurrency } from '../../lib/formatters';
 import { resolveCanvasTablePositions } from '../../lib/tableLayout';
 import { useTableCanvasDrag, useTableGridDrag } from '../../hooks/useTableDrag';
+import { getCanvasTableSize } from '../../../shared/tableShapes';
 
 interface TableOrderInfo {
   grandTotal: number;
@@ -23,6 +25,7 @@ interface TableLayoutProps {
   onTableClick: (table: Table) => void;
   onTableContextMenu?: (e: React.MouseEvent, table: Table) => void;
   viewMode?: 'grid' | 'canvas';
+  realisticCanvas?: boolean;
   onTableDragEnd?: (tableId: number, posX: number, posY: number) => void;
   onTableReorder?: (orderedIds: number[]) => void;
   onResetOrder?: () => void;
@@ -37,6 +40,7 @@ const TableLayout: React.FC<TableLayoutProps> = ({
   onTableClick,
   onTableContextMenu,
   viewMode = 'grid',
+  realisticCanvas = false,
   onTableDragEnd,
   onTableReorder,
   onResetOrder,
@@ -190,34 +194,53 @@ const TableLayout: React.FC<TableLayoutProps> = ({
               const isDragging = canvasLivePosition?.id === table.id;
               const leftPct = isDragging ? canvasLivePosition.posX : table.posX;
               const topPct = isDragging ? canvasLivePosition.posY : table.posY;
+              const size = getCanvasTableSize(table.shape, realisticCanvas);
               return (
                 <div
                   key={table.id}
                   onPointerDown={(e) => handleCanvasPointerDown(table, e)}
                   onClickCapture={handleCanvasClickCapture}
-                  className={`absolute w-28 ${
+                  className={`absolute ${
                     isDragging
-                      ? 'z-30 scale-105 shadow-xl opacity-95 transition-none'
+                      ? 'z-30 scale-105 opacity-95 transition-none'
                       : 'z-10 transition-all duration-150'
                   }`}
                   style={{
                     left: `${leftPct}%`,
                     top: `${topPct}%`,
+                    width: size.width,
+                    height: size.height,
                   }}
                 >
-                  <TableCard
-                    table={table}
-                    onClick={onTableClick}
-                    onContextMenu={onTableContextMenu}
-                    isDraggable={!!onTableDragEnd}
-                    isDragging={isDragging}
-                    isSelected={selectedTableId === table.id}
-                    orderTotal={orderInfo?.grandTotal}
-                    orderItemCount={orderInfo?.itemCount}
-                    orderStartedAt={orderInfo?.createdAt}
-                    orderStatus={orderInfo?.orderStatus}
-                    kotBadge={orderInfo?.kotBadge}
-                  />
+                  {realisticCanvas ? (
+                    <RealisticTableCard
+                      table={table}
+                      onClick={onTableClick}
+                      onContextMenu={onTableContextMenu}
+                      isDraggable={!!onTableDragEnd}
+                      isDragging={isDragging}
+                      isSelected={selectedTableId === table.id}
+                      orderTotal={orderInfo?.grandTotal}
+                      orderStartedAt={orderInfo?.createdAt}
+                      orderStatus={orderInfo?.orderStatus}
+                      kotBadge={orderInfo?.kotBadge}
+                    />
+                  ) : (
+                    <TableCard
+                      table={table}
+                      canvasView
+                      onClick={onTableClick}
+                      onContextMenu={onTableContextMenu}
+                      isDraggable={!!onTableDragEnd}
+                      isDragging={isDragging}
+                      isSelected={selectedTableId === table.id}
+                      orderTotal={orderInfo?.grandTotal}
+                      orderItemCount={orderInfo?.itemCount}
+                      orderStartedAt={orderInfo?.createdAt}
+                      orderStatus={orderInfo?.orderStatus}
+                      kotBadge={orderInfo?.kotBadge}
+                    />
+                  )}
                 </div>
               );
             })}

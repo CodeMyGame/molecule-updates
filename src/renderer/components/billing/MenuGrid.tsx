@@ -1,10 +1,11 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, CircleDot, Loader2, TrendingUp, Star, Plus, Settings, Pencil, Trash2, Pin, Package, Infinity as InfinityIcon, RefreshCw } from 'lucide-react';
+import { Search, CircleDot, Loader2, TrendingUp, Star, Plus, Settings, Pencil, Trash2, Pin, Package, Infinity as InfinityIcon, RefreshCw, GripVertical, Lock, Move } from 'lucide-react';
 import type { MenuCategory, MenuItem, Variation, Addon, AddonGroup } from '../../hooks/useMenu';
 import { formatCurrency } from '../../lib/formatters';
 import { ipc } from '../../lib/ipc';
 import { hasLimitedStock, isItemLowStock, isItemOutOfStock, validateLimitedStock } from '../../lib/menuStock';
+import { useTableGridDrag } from '../../hooks/useTableDrag';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
 import { useMenuTranslations } from '../../hooks/useMenuTranslations';
@@ -28,6 +29,7 @@ interface MenuGridProps {
   onItemAdded?: () => void;
   invalidateItemCache?: (itemId: number) => void;
   onRefreshMenu?: () => void | Promise<void>;
+  onItemReorder?: (orderedIds: number[]) => void | Promise<void>;
 }
 
 const MenuGrid: React.FC<MenuGridProps> = ({
@@ -48,6 +50,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
   onItemAdded,
   invalidateItemCache,
   onRefreshMenu,
+  onItemReorder,
 }) => {
   const [variationModal, setVariationModal] = useState<{
     item: MenuItem;
@@ -675,6 +678,30 @@ const MenuGrid: React.FC<MenuGridProps> = ({
     return list;
   }, [items, itemById, showFavorites, favoriteIds, showTopSelling, topSellingIds, vegFilter]);
 
+  const canReorderItems =
+    Boolean(onItemReorder) &&
+    selectedCategoryId !== null &&
+    !showFavorites &&
+    !showTopSelling &&
+    vegFilter === 'all' &&
+    !searchQuery.trim() &&
+    displayItems.length > 1;
+
+  const {
+    dragState: itemDragState,
+    handleCardPointerDown: handleItemPointerDown,
+    handleCardClickCapture: handleItemClickCapture,
+  } = useTableGridDrag({
+    tables: displayItems,
+    onReorder: onItemReorder,
+    pinnedNoticeText: t(
+      'menu.pinnedOrderNotice',
+      'Pinned items stay at the top — unpin first to reorder across groups'
+    ),
+    disabled: !canReorderItems,
+    dropAttr: 'data-menu-item-drop-id',
+  });
+
   return (
     <div className="flex h-full relative">
       {/* Category sidebar */}
@@ -917,9 +944,22 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                   const limitedStock = hasLimitedStock(item);
                   const isLowStock = isItemLowStock(item);
                   const isTapped = lastTappedId === item.id;
+                  const isDragging = itemDragState?.draggedId === item.id;
+                  const isDropTarget = itemDragState?.overId === item.id;
+                  const isBlockedTarget = itemDragState?.blockedOverId === item.id;
                   return (
-                    <button
+                    <div
                       key={item.id}
+                      data-menu-item-drop-id={item.id}
+                      onPointerDown={(e) => handleItemPointerDown(item, e)}
+                      onClickCapture={handleItemClickCapture}
+                      className={`group/drag relative mb-0.5 break-inside-avoid rounded-lg transition-all duration-150 ${
+                        isDragging ? 'opacity-35 scale-95' : ''
+                      } ${isDropTarget ? 'ring-2 ring-blue-500 ring-offset-1 scale-[1.02]' : ''} ${
+                        isBlockedTarget ? 'ring-2 ring-amber-400/80 ring-offset-1 opacity-75' : ''
+                      }`}
+                    >
+                    <button
                       onClick={() => isAvailable && handleItemClick(item)}
                       onContextMenu={(e) => { e.preventDefault(); openItemContextMenu(e, item); }}
                       disabled={!isAvailable || loadingItem === item.id}
@@ -927,11 +967,20 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                         rounded-lg px-2 py-[5px] text-left transition-all duration-100
                         hover:border-blue-400 dark:hover:border-blue-400 hover:bg-blue-50/80 dark:hover:bg-gray-750 active:scale-[0.98]
                         focus:outline-none focus:ring-1 focus:ring-blue-300 dark:focus:ring-blue-500
-                        disabled:opacity-50 disabled:cursor-not-allowed select-none mb-0.5 break-inside-avoid
+                        disabled:opacity-50 disabled:cursor-not-allowed select-none
                         ${isTapped ? 'menu-tap-flash' : ''}
                         ${isLowStock ? 'animate-low-stock-blink' : ''}
                         ${!isAvailable && !isLowStock ? 'opacity-50 bg-gray-100 dark:bg-gray-800/50' : ''}`}
                     >
+                      {canReorderItems && (
+                        <span
+                          data-drag-handle="true"
+                          title={t('menu.dragToReorder', 'Drag to reorder')}
+                          className="flex-shrink-0 -ml-1 p-0.5 text-gray-300 hover:text-blue-500 cursor-grab active:cursor-grabbing touch-none opacity-60 group-hover/drag:opacity-100"
+                        >
+                          <GripVertical size={11} />
+                        </span>
+                      )}
                       {item.isVeg ? (
                         <div className="flex-shrink-0 w-3 h-3 border-[1.5px] border-green-600 rounded-sm flex items-center justify-center" title="Veg">
                           <CircleDot size={6} className="text-green-600" />
@@ -975,6 +1024,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                         <Loader2 size={12} className="flex-shrink-0 text-blue-500 animate-spin" />
                       )}
                     </button>
+                    </div>
                   );
                 })}
               </div>
@@ -990,13 +1040,26 @@ const MenuGrid: React.FC<MenuGridProps> = ({
               const limitedStock = hasLimitedStock(item);
               const isLowStock = isItemLowStock(item);
               const isTapped = lastTappedId === item.id;
+              const isDragging = itemDragState?.draggedId === item.id;
+              const isDropTarget = itemDragState?.overId === item.id;
+              const isBlockedTarget = itemDragState?.blockedOverId === item.id;
               return (
-              <button
+              <div
                 key={item.id}
+                data-menu-item-drop-id={item.id}
+                onPointerDown={(e) => handleItemPointerDown(item, e)}
+                onClickCapture={handleItemClickCapture}
+                className={`group/drag relative rounded-lg transition-all duration-150 ${
+                  isDragging ? 'opacity-35 scale-95' : ''
+                } ${isDropTarget ? 'ring-2 ring-blue-500 ring-offset-2 scale-[1.03]' : ''} ${
+                  isBlockedTarget ? 'ring-2 ring-amber-400/80 ring-offset-1 opacity-75' : ''
+                }`}
+              >
+              <button
                 onClick={() => isAvailable && handleItemClick(item)}
                 onContextMenu={(e) => { e.preventDefault(); openItemContextMenu(e, item); }}
                 disabled={!isAvailable || loadingItem === item.id}
-                className={`menu-item-card relative flex flex-col items-start bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700
+                className={`menu-item-card relative w-full h-full flex flex-col items-start bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700
                   rounded-lg text-left transition-all duration-150
                   hover:border-blue-400 dark:hover:border-blue-400 hover:bg-blue-50/40 dark:hover:bg-gray-750 hover:shadow-md dark:hover:shadow-blue-950/40 active:scale-[0.97] active:shadow-sm
                   focus:outline-none focus:ring-2 focus:ring-blue-300 dark:focus:ring-blue-500
@@ -1006,6 +1069,15 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                   ${isLowStock ? 'animate-low-stock-blink' : ''}
                   ${!isAvailable && !isLowStock ? 'opacity-50 bg-gray-50/80 dark:bg-gray-800/40' : ''}`}
               >
+                {canReorderItems && (
+                  <span
+                    data-drag-handle="true"
+                    title={t('menu.dragToReorder', 'Drag to reorder')}
+                    className="absolute bottom-1 left-1 z-20 p-0.5 rounded text-gray-400 hover:text-blue-600 hover:bg-white/80 dark:hover:bg-slate-800/80 opacity-0 group-hover/drag:opacity-100 cursor-grab active:cursor-grabbing touch-none transition-opacity"
+                  >
+                    <GripVertical size={11} />
+                  </span>
+                )}
                 {/* Veg / Non-veg indicator (FSSAI dot vs triangle for colorblind clarity) */}
                 <div className={`absolute ${compact ? 'top-1 right-1' : 'top-1.5 right-1.5'}`}>
                   {item.isVeg ? (
@@ -1077,6 +1149,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
                   </span>
                 )}
               </button>
+              </div>
             );
           })}
             {/* Add new item card — only for real categories, not virtual views */}
@@ -1981,6 +2054,25 @@ const MenuGrid: React.FC<MenuGridProps> = ({
           </div>
         </div>
       )}
+
+      {/* Floating menu item drag preview badge */}
+      {itemDragState &&
+        createPortal(
+          <div
+            className="fixed top-0 left-0 z-[9999] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg border bg-white dark:bg-slate-800 text-gray-900 dark:text-white border-blue-400 dark:border-blue-500 will-change-transform"
+            style={{
+              transform: `translate3d(${itemDragState.pointerX + 14}px, ${itemDragState.pointerY + 14}px, 0)`,
+            }}
+          >
+            {itemDragState.blockedOverId !== null ? (
+              <Lock size={12} className="text-amber-500 shrink-0" />
+            ) : (
+              <Move size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+            )}
+            <span>{itemDragState.draggedName}</span>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

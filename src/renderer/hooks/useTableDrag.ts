@@ -42,6 +42,8 @@ interface UseTableGridDragOptions<T extends DraggableGridTable> {
   onReorder?: (orderedIds: number[]) => void;
   pinnedNoticeText: string;
   disabled?: boolean;
+  /** Data attribute used to detect drop targets (defaults to `data-table-drop-id`). */
+  dropAttr?: string;
 }
 
 export function useTableGridDrag<T extends DraggableGridTable>({
@@ -49,6 +51,7 @@ export function useTableGridDrag<T extends DraggableGridTable>({
   onReorder,
   pinnedNoticeText,
   disabled = false,
+  dropAttr = 'data-table-drop-id',
 }: UseTableGridDragOptions<T>) {
   const [dragState, setDragState] = useState<GridDragState | null>(null);
   const tablesRef = useRef(tables);
@@ -139,9 +142,9 @@ export function useTableGridDrag<T extends DraggableGridTable>({
         const elements = document.elementsFromPoint(ev.clientX, ev.clientY);
         let hoveredId: number | null = null;
         for (const el of elements) {
-          const dropEl = (el as HTMLElement).closest?.('[data-table-drop-id]') as HTMLElement | null;
+          const dropEl = (el as HTMLElement).closest?.(`[${dropAttr}]`) as HTMLElement | null;
           if (dropEl) {
-            const parsed = Number(dropEl.getAttribute('data-table-drop-id'));
+            const parsed = Number(dropEl.getAttribute(dropAttr));
             if (Number.isFinite(parsed) && parsed > 0) {
               hoveredId = parsed;
               break;
@@ -211,7 +214,7 @@ export function useTableGridDrag<T extends DraggableGridTable>({
         window.removeEventListener('pointercancel', onPointerCancel);
       };
     },
-    [disabled]
+    [disabled, dropAttr]
   );
 
   const handleCardClickCapture = useCallback((e: React.MouseEvent) => {

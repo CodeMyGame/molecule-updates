@@ -5,6 +5,7 @@ import { currencySymbolForLanguage } from '../../lib/currencyLocale';
 import { useSharedMinuteTicker } from '../../hooks/useSharedTimer';
 import { TableStatus } from '../../../shared/enums';
 import type { Table } from '../../../shared/types/table.types';
+import { getCanvasTableSize, normalizeTableShape } from '../../../shared/tableShapes';
 
 interface TableCardProps {
   table: Table;
@@ -21,6 +22,8 @@ interface TableCardProps {
   compact?: boolean;
   orderStatus?: string;
   kotBadge?: { label: string; bg: string; dot: string };
+  /** When true (freeform 2D floor plan canvas), render full geometric table shapes. */
+  canvasView?: boolean;
 }
 
 const STATUS_STYLES: Record<
@@ -85,6 +88,7 @@ const TableCard: React.FC<TableCardProps> = ({
   compact = false,
   orderStatus,
   kotBadge,
+  canvasView = false,
 }) => {
   const { t, i18n } = useTranslation();
   const now = useSharedMinuteTicker();
@@ -128,18 +132,54 @@ const TableCard: React.FC<TableCardProps> = ({
         ? 'border-amber-400 dark:border-amber-600 bg-amber-50/90 dark:bg-amber-950/40'
         : `${config.border} ${config.bg}`;
 
-  const isRound = table.shape === 'round' || table.shape === 'circle';
+  const normalizedShape = normalizeTableShape(table.shape);
+  const isRound = normalizedShape === 'round';
+  const isOval = normalizedShape === 'oval';
+  const isCouple = normalizedShape === 'couple';
+  const isCircular = canvasView && (isRound || isOval || isCouple);
+  const isSofa = canvasView && normalizedShape === 'sofa';
+  const isDoubleBooth = canvasView && normalizedShape === 'double_booth';
+  const isLSofa = canvasView && normalizedShape === 'l_sofa';
+  const isUBooth = canvasView && normalizedShape === 'u_booth';
+  const isBar = canvasView && normalizedShape === 'bar';
+  const isHexagon = canvasView && normalizedShape === 'hexagon';
+  const classicCanvasSize = canvasView ? getCanvasTableSize(normalizedShape, false) : undefined;
+
+  const shapeClasses = canvasView
+    ? {
+        rectangle: 'rounded-xl px-3 py-2',
+        square: 'rounded-xl p-2',
+        round: 'rounded-full p-3',
+        oval: 'rounded-[999px] px-5 py-2.5',
+        hexagon: 'rounded-2xl p-3',
+        couple: 'rounded-full px-4 py-2',
+        banquet: 'rounded-xl px-4 py-2',
+        sofa: 'rounded-t-[26px] rounded-b-xl pt-5 pb-2 px-5',
+        double_booth: 'rounded-xl py-4 px-4',
+        l_sofa: 'rounded-tl-[26px] rounded-tr-xl rounded-br-xl rounded-bl-[26px] pl-6 pt-5 pr-3 pb-2',
+        u_booth: 'rounded-t-[26px] rounded-b-xl pt-5 px-6 pb-2',
+        bar: 'rounded-lg pt-3 pb-3 px-3',
+      }[normalizedShape]
+    : `${isRound ? 'rounded-2xl' : 'rounded-xl'} ${compact ? 'min-h-[68px] p-1.5' : 'min-h-[74px] p-2'}`;
 
   return (
     <button
       type="button"
       data-selected={isSelected ? 'true' : 'false'}
+      data-shape={normalizedShape}
       onClick={() => onClick(table)}
       onContextMenu={onContextMenu ? (e) => { e.preventDefault(); onContextMenu(e, table); } : undefined}
+      style={{
+        ...(classicCanvasSize
+          ? { width: classicCanvasSize.width, height: classicCanvasSize.height }
+          : {}),
+        ...(isHexagon
+          ? { clipPath: 'polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%)' }
+          : {}),
+      }}
       className={`
         table-card group relative flex flex-col items-center justify-center
-        ${isRound ? 'rounded-2xl' : 'rounded-xl'} w-full border
-        ${compact ? 'min-h-[68px] p-1.5' : 'min-h-[74px] p-2'}
+        ${shapeClasses} ${canvasView ? '' : 'w-full'} border
         ${
           isSelected
             ? 'is-selected table-selected !border-blue-500 dark:!border-sky-400 bg-blue-50/95 dark:bg-blue-950/85 ring-2 ring-blue-500 dark:ring-sky-400 shadow-md dark:shadow-[0_0_16px_rgba(56,189,248,0.45)] z-10 scale-[1.02]'
@@ -154,10 +194,74 @@ const TableCard: React.FC<TableCardProps> = ({
       `}
       title={isHold ? t('reports.statusHold', 'Hold') : isLongHour ? t('tables.longHourAlert', { defaultValue: 'Occupied over 2 hours' }) : undefined}
     >
-      {/* Corner Status Badge */}
+      {/* Sofa backrest & armrests silhouette (Canvas view) */}
+      {isSofa && (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-2 right-2 h-3.5 rounded-t-[22px] rounded-b-md bg-black/[0.08] dark:bg-white/[0.12] border-b border-black/[0.08] dark:border-white/[0.12]"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-3.5 bottom-1.5 left-0 w-3 rounded-r-lg rounded-l-md bg-black/[0.08] dark:bg-white/[0.12] border-r border-black/[0.08] dark:border-white/[0.12]"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-3.5 bottom-1.5 right-0 w-3 rounded-l-lg rounded-r-md bg-black/[0.08] dark:bg-white/[0.12] border-l border-black/[0.08] dark:border-white/[0.12]"
+          />
+        </>
+      )}
+
+      {/* Booth / L-Sofa / U-Booth silhouettes (Classic canvas mode) */}
+      {isDoubleBooth && (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute top-0 left-2 right-2 h-3 rounded-t-xl rounded-b-sm bg-black/[0.08] dark:bg-white/[0.12]" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-2 right-2 h-3 rounded-b-xl rounded-t-sm bg-black/[0.08] dark:bg-white/[0.12]" />
+        </>
+      )}
+      {isLSofa && (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 right-2 h-3.5 rounded-tl-[20px] rounded-tr-xl bg-black/[0.08] dark:bg-white/[0.12]" />
+          <span aria-hidden="true" className="pointer-events-none absolute top-0 bottom-0 left-0 w-3.5 rounded-l-[20px] bg-black/[0.08] dark:bg-white/[0.12]" />
+        </>
+      )}
+      {isUBooth && (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 right-0 h-3.5 rounded-t-[20px] bg-black/[0.08] dark:bg-white/[0.12]" />
+          <span aria-hidden="true" className="pointer-events-none absolute top-2 bottom-1 left-0 w-3.5 rounded-l-lg bg-black/[0.08] dark:bg-white/[0.12]" />
+          <span aria-hidden="true" className="pointer-events-none absolute top-2 bottom-1 right-0 w-3.5 rounded-r-lg bg-black/[0.08] dark:bg-white/[0.12]" />
+        </>
+      )}
+
+      {/* Bar counter rail & stool dots (Canvas view) */}
+      {isBar && (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-0 right-0 h-2 rounded-t-[7px] bg-black/[0.10] dark:bg-white/[0.14]"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-2.5 left-5 right-5 flex items-center justify-between"
+          >
+            {[0, 1, 2, 3].map((idx) => (
+              <span
+                key={idx}
+                className="w-2.5 h-2.5 rounded-full border border-current/20 bg-white dark:bg-slate-800 shadow-xs"
+              />
+            ))}
+          </span>
+        </>
+      )}
+
+      {/* Corner / Top Status Badge */}
       <span
-        className={`absolute -top-1 -right-1 font-bold rounded-full flex items-center justify-center gap-0.5 ${badgeBg} ${
-          compact ? 'text-[9px] px-1.5 py-0.5' : 'text-[9.5px] px-1.5 py-0.5'
+        className={`absolute font-bold rounded-full flex items-center justify-center gap-0.5 z-10 ${badgeBg} ${
+          isCircular
+            ? '-top-2 left-1/2 -translate-x-1/2 text-[9px] px-2 py-0.5 whitespace-nowrap'
+            : compact
+              ? '-top-1 -right-1 text-[9px] px-1.5 py-0.5'
+              : '-top-1 -right-1 text-[9.5px] px-1.5 py-0.5'
         } ${isSelected ? 'ring-2 ring-white dark:ring-sky-400 shadow-xs' : ''}`}
       >
         {isHold && <Pause size={compact ? 7 : 8} className="fill-current shrink-0" />}
@@ -167,7 +271,9 @@ const TableCard: React.FC<TableCardProps> = ({
       {/* Selected Indicator Badge */}
       {isSelected && (
         <span
-          className="absolute -top-1.5 -left-1.5 bg-blue-600 dark:bg-sky-500 text-white rounded-full p-0.5 shadow-md ring-2 ring-white dark:ring-gray-900 z-20 flex items-center justify-center animate-in zoom-in-75 duration-100"
+          className={`absolute bg-blue-600 dark:bg-sky-500 text-white rounded-full p-0.5 shadow-md ring-2 ring-white dark:ring-gray-900 z-20 flex items-center justify-center animate-in zoom-in-75 duration-100 ${
+            isCircular ? 'top-1.5 left-1.5' : '-top-1.5 -left-1.5'
+          }`}
           title="Selected"
         >
           <Check size={compact ? 8 : 10} strokeWidth={3.5} />
@@ -175,7 +281,17 @@ const TableCard: React.FC<TableCardProps> = ({
       )}
 
       {/* Table Capacity & Pin indicators */}
-      <div className="absolute top-1 left-1.5 flex items-center gap-1 z-10 pointer-events-none">
+      <div
+        className={`absolute flex items-center gap-1 z-10 pointer-events-none ${
+          isCircular
+            ? 'bottom-2 left-1/2 -translate-x-1/2'
+            : isSofa
+              ? 'top-4 left-4'
+              : isBar
+                ? 'top-2.5 left-2'
+                : 'top-1 left-1.5'
+        }`}
+      >
         {table.isPinned && !isSelected && (
           <span
             className="bg-blue-500 text-white rounded-full p-0.5 shadow-xs"
@@ -268,7 +384,9 @@ const TableCard: React.FC<TableCardProps> = ({
         <span
           data-drag-handle="true"
           title={t('tables.dragToRearrange', 'Drag to rearrange')}
-          className="absolute bottom-1 right-1 z-20 p-0.5 rounded text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white/70 dark:hover:bg-slate-800/70 opacity-40 sm:opacity-0 sm:group-hover:opacity-75 hover:!opacity-100 cursor-grab active:cursor-grabbing touch-none transition-opacity"
+          className={`absolute z-20 p-0.5 rounded text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white/70 dark:hover:bg-slate-800/70 opacity-40 sm:opacity-0 sm:group-hover:opacity-75 hover:!opacity-100 cursor-grab active:cursor-grabbing touch-none transition-opacity ${
+            isCircular ? 'bottom-1.5 right-3' : isSofa ? 'bottom-1 right-3.5' : 'bottom-1 right-1'
+          }`}
         >
           <GripVertical size={compact ? 11 : 12} />
         </span>

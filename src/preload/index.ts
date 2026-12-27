@@ -38,6 +38,8 @@ const api = {
     forceDeleteItem: (id: number) => ipcRenderer.invoke('menu:forceDeleteItem', id),
     toggleAvailability: (id: number) => ipcRenderer.invoke('menu:toggleAvailability', id),
     togglePin: (id: number) => ipcRenderer.invoke('menu:togglePin', id),
+    reorderItems: (orderedIds: number[]) => ipcRenderer.invoke('menu:reorderItems', orderedIds),
+    resetItemOrder: (categoryId: number) => ipcRenderer.invoke('menu:resetItemOrder', categoryId),
     getTopSellingIds: (limit?: number) => ipcRenderer.invoke('menu:getTopSellingIds', limit ?? 10),
     replaceMenu: (data: any) => ipcRenderer.invoke('menu:replaceMenu', data),
   },

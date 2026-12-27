@@ -29,7 +29,13 @@ import {
   UtensilsCrossed,
   Infinity as InfinityIcon,
   RefreshCw,
+  GripVertical,
+  RotateCcw,
+  Lock,
+  Move,
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { useTableGridDrag } from '../hooks/useTableDrag';
 import {
   hasLimitedStock,
   isItemLowStock,
@@ -59,7 +65,7 @@ import Modal from '../components/common/Modal';
 
 type ActiveTab = 'items' | 'combos' | 'addons';
 type ViewMode = 'list' | 'grid';
-type SortField = 'name' | 'basePrice' | 'categoryId';
+type SortField = 'sortOrder' | 'name' | 'basePrice' | 'categoryId';
 type SortDir = 'asc' | 'desc';
 type StockFilter = 'all' | 'in_stock' | 'low_stock' | 'out_of_stock';
 type DietFilter = 'all' | 'veg' | 'nonveg';
@@ -125,6 +131,8 @@ const MenuManagement: React.FC = () => {
     updateItem,
     deleteItem,
     toggleAvailability,
+    reorderItems,
+    resetItemOrder,
     getVariations,
     createVariation,
     updateVariation,
@@ -150,7 +158,7 @@ const MenuManagement: React.FC = () => {
   // Tab, view, sort state
   const [activeTab, setActiveTab] = useState<ActiveTab>('items');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
-  const [sortField, setSortField] = useState<SortField>('name');
+  const [sortField, setSortField] = useState<SortField>('sortOrder');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
 
   // Enterprise Quick Filter states
@@ -293,6 +301,13 @@ const MenuManagement: React.FC = () => {
     }
 
     arr.sort((a, b) => {
+      if (sortField === 'sortOrder') {
+        const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
+        if (pinDiff !== 0) return pinDiff;
+        const sortDiff = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+        if (sortDiff !== 0) return sortDir === 'desc' ? -sortDiff : sortDiff;
+        return a.id - b.id;
+      }
       let cmp = 0;
       if (sortField === 'name') cmp = a.name.localeCompare(b.name);
       else if (sortField === 'basePrice') cmp = a.basePrice - b.basePrice;
@@ -302,6 +317,58 @@ const MenuManagement: React.FC = () => {
 
     return arr;
   }, [filteredItems, stockFilter, dietFilter, stationFilter, sortField, sortDir]);
+
+  const canReorderMenuItems =
+    activeTab === 'items' &&
+    selectedCategoryId !== null &&
+    sortField === 'sortOrder' &&
+    sortDir === 'asc' &&
+    stockFilter === 'all' &&
+    dietFilter === 'all' &&
+    stationFilter === 'all' &&
+    !searchQuery.trim() &&
+    sortedItems.length > 1;
+
+  const hasCustomItemOrder = useMemo(
+    () =>
+      selectedCategoryId !== null &&
+      filteredItems.some((it) => (it.sortOrder ?? 0) !== 0),
+    [selectedCategoryId, filteredItems]
+  );
+
+  const handleReorderMenuItems = async (orderedIds: number[]) => {
+    try {
+      await reorderItems(orderedIds);
+      toast.success(t('menu.orderSaved', 'Item order updated'));
+    } catch {
+      toast.error(t('menu.orderSaveFailed', 'Failed to update item order'));
+    }
+  };
+
+  const handleResetMenuItemOrder = async () => {
+    if (selectedCategoryId === null) return;
+    try {
+      await resetItemOrder(selectedCategoryId);
+      toast.success(t('menu.orderReset', 'Item order reset'));
+    } catch {
+      toast.error(t('menu.orderSaveFailed', 'Failed to reset item order'));
+    }
+  };
+
+  const {
+    dragState: menuDragState,
+    handleCardPointerDown: handleMenuPointerDown,
+    handleCardClickCapture: handleMenuClickCapture,
+  } = useTableGridDrag({
+    tables: sortedItems,
+    onReorder: handleReorderMenuItems,
+    pinnedNoticeText: t(
+      'menu.pinnedOrderNotice',
+      'Pinned items stay at the top — unpin first to reorder across groups'
+    ),
+    disabled: !canReorderMenuItems,
+    dropAttr: 'data-menu-item-drop-id',
+  });
 
   const categoryNameMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -1356,6 +1423,7 @@ const MenuManagement: React.FC = () => {
                     onChange={(e) => handleSort(e.target.value as SortField)}
                     className="bg-transparent text-gray-700 dark:text-slate-300 text-xs outline-none"
                   >
+                    <option value="sortOrder">{t('menu.customOrder', 'Custom Order')}</option>
                     <option value="name">{t('menu.itemName')}</option>
                     <option value="basePrice">{t('menu.price')}</option>
                     <option value="categoryId">{t('menu.categoryName')}</option>
@@ -1367,6 +1435,18 @@ const MenuManagement: React.FC = () => {
                     {sortDir === 'asc' ? '↑' : '↓'}
                   </button>
                 </div>
+
+                {hasCustomItemOrder && sortField === 'sortOrder' && (
+                  <button
+                    type="button"
+                    onClick={handleResetMenuItemOrder}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:border-blue-300 hover:text-blue-700 transition-colors"
+                    title={t('menu.resetOrder', 'Reset Order')}
+                  >
+                    <RotateCcw size={11} />
+                    <span>{t('menu.resetOrder', 'Reset')}</span>
+                  </button>
+                )}
 
                 {/* View toggle (List vs Grid) */}
                 <div className="inline-flex items-center p-0.5 bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl">
@@ -1503,11 +1583,21 @@ const MenuManagement: React.FC = () => {
                     const limitedStock = hasLimitedStock(item);
                     const isLowStock = isItemLowStock(item);
                     const isSelected = selectedItemIds.has(item.id);
+                    const isDragging = menuDragState?.draggedId === item.id;
+                    const isDropTarget = menuDragState?.overId === item.id;
+                    const isBlockedTarget = menuDragState?.blockedOverId === item.id;
 
                     return (
                       <div
                         key={item.id}
+                        data-menu-item-drop-id={item.id}
+                        onPointerDown={(e) => handleMenuPointerDown(item, e)}
+                        onClickCapture={handleMenuClickCapture}
                         className={`flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 border rounded-xl transition-all ${
+                          isDragging ? 'opacity-35 scale-[0.99]' : ''
+                        } ${isDropTarget ? 'ring-2 ring-blue-500 ring-offset-1 scale-[1.01]' : ''} ${
+                          isBlockedTarget ? 'ring-2 ring-amber-400/80 ring-offset-1 opacity-75' : ''
+                        } ${
                           isLowStock
                             ? 'animate-low-stock-blink border-red-400'
                             : isSelected
@@ -1515,6 +1605,15 @@ const MenuManagement: React.FC = () => {
                               : 'border-gray-200/80 dark:border-slate-800 hover:border-gray-300 dark:hover:border-slate-700 hover:shadow-xs'
                         } ${isOutOfStock && !isLowStock ? 'opacity-70 bg-gray-50/50 dark:bg-slate-900/50' : ''}`}
                       >
+                        {canReorderMenuItems && (
+                          <span
+                            data-drag-handle="true"
+                            title={t('menu.dragToReorder', 'Drag to reorder')}
+                            className="p-0.5 -ml-2 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-slate-800 cursor-grab active:cursor-grabbing touch-none shrink-0"
+                          >
+                            <GripVertical size={15} />
+                          </span>
+                        )}
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -1676,11 +1775,21 @@ const MenuManagement: React.FC = () => {
                     const isAvailable = item.isAvailable !== false;
                     const limitedStock = hasLimitedStock(item);
                     const isLowStock = isItemLowStock(item);
+                    const isDragging = menuDragState?.draggedId === item.id;
+                    const isDropTarget = menuDragState?.overId === item.id;
+                    const isBlockedTarget = menuDragState?.blockedOverId === item.id;
 
                     return (
                       <div
                         key={item.id}
-                        className={`relative flex flex-col rounded-2xl border overflow-hidden transition-all hover:shadow-md ${
+                        data-menu-item-drop-id={item.id}
+                        onPointerDown={(e) => handleMenuPointerDown(item, e)}
+                        onClickCapture={handleMenuClickCapture}
+                        className={`group/drag relative flex flex-col rounded-2xl border overflow-hidden transition-all hover:shadow-md ${
+                          isDragging ? 'opacity-35 scale-95' : ''
+                        } ${isDropTarget ? 'ring-2 ring-blue-500 ring-offset-2 scale-[1.03]' : ''} ${
+                          isBlockedTarget ? 'ring-2 ring-amber-400/80 ring-offset-1 opacity-75' : ''
+                        } ${
                           isLowStock
                             ? 'animate-low-stock-blink border-red-400'
                             : !isOutOfStock
@@ -1688,6 +1797,15 @@ const MenuManagement: React.FC = () => {
                               : 'border-rose-200 dark:border-rose-900/60 bg-rose-50/20 dark:bg-slate-900/40 opacity-75'
                         }`}
                       >
+                        {canReorderMenuItems && (
+                          <span
+                            data-drag-handle="true"
+                            title={t('menu.dragToReorder', 'Drag to reorder')}
+                            className="absolute bottom-2 left-2 z-20 p-1 rounded-md bg-white/90 dark:bg-slate-900/90 text-gray-500 hover:text-blue-600 shadow-sm opacity-0 group-hover/drag:opacity-100 cursor-grab active:cursor-grabbing touch-none transition-opacity"
+                          >
+                            <GripVertical size={13} />
+                          </span>
+                        )}
                         {/* Food Type Pill in top-left */}
                         <div className="absolute top-2 left-2 z-10 flex items-center gap-1">
                           {item.isVeg ? (
@@ -2948,6 +3066,25 @@ const MenuManagement: React.FC = () => {
       >
         <p className="text-xs text-gray-600 dark:text-slate-300">{pendingDeleteConfirm?.message}</p>
       </Modal>
+
+      {/* Floating menu item drag preview badge */}
+      {menuDragState &&
+        createPortal(
+          <div
+            className="fixed top-0 left-0 z-[9999] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg border bg-white dark:bg-slate-800 text-gray-900 dark:text-white border-blue-400 dark:border-blue-500 will-change-transform"
+            style={{
+              transform: `translate3d(${menuDragState.pointerX + 14}px, ${menuDragState.pointerY + 14}px, 0)`,
+            }}
+          >
+            {menuDragState.blockedOverId !== null ? (
+              <Lock size={12} className="text-amber-500 shrink-0" />
+            ) : (
+              <Move size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+            )}
+            <span>{menuDragState.draggedName}</span>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

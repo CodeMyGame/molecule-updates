@@ -140,6 +140,8 @@ interface UseMenuReturn {
   updateItem: (data: UpdateMenuItemDTO) => Promise<MenuItem>;
   deleteItem: (id: number) => Promise<void>;
   toggleAvailability: (id: number, isAvailable: boolean) => Promise<void>;
+  reorderItems: (orderedIds: number[]) => Promise<void>;
+  resetItemOrder: (categoryId: number) => Promise<void>;
   // Variations
   createVariation: (data: Omit<Variation, 'id'>) => Promise<Variation>;
   updateVariation: (data: Variation) => Promise<Variation>;
@@ -510,6 +512,50 @@ export function useMenu(): UseMenuReturn {
     }
   }, [fetchData]);
 
+  const reorderItems = useCallback(
+    async (orderedIds: number[]): Promise<void> => {
+      if (orderedIds.length === 0) return;
+      const orderMap = new Map<number, number>();
+      orderedIds.forEach((id, idx) => orderMap.set(id, idx));
+
+      // Optimistic local update for instant drag feedback
+      setItems((prev) => {
+        const updated = prev.map((it) =>
+          orderMap.has(it.id) ? { ...it, sortOrder: orderMap.get(it.id)! } : it
+        );
+        return [...updated].sort((a, b) => {
+          const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
+          if (pinDiff !== 0) return pinDiff;
+          const sortDiff = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+          if (sortDiff !== 0) return sortDiff;
+          return a.id - b.id;
+        });
+      });
+
+      try {
+        await ipc(window.electronAPI.menu.reorderItems(orderedIds));
+      } catch (err: any) {
+        setError(err.message ?? 'Failed to reorder menu items');
+        await fetchData(false);
+        throw err;
+      }
+    },
+    [fetchData]
+  );
+
+  const resetItemOrder = useCallback(
+    async (categoryId: number): Promise<void> => {
+      try {
+        await ipc(window.electronAPI.menu.resetItemOrder(categoryId));
+        await fetchData(false);
+      } catch (err: any) {
+        setError(err.message ?? 'Failed to reset menu item order');
+        throw err;
+      }
+    },
+    [fetchData]
+  );
+
   // --- Combos ---
 
   const getCombos = useCallback(async (): Promise<Combo[]> => {
@@ -571,6 +617,8 @@ export function useMenu(): UseMenuReturn {
     updateItem,
     deleteItem,
     toggleAvailability,
+    reorderItems,
+    resetItemOrder,
     // Variations
     createVariation,
     updateVariation,

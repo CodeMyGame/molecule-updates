@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Volume2,
   VolumeX,
+  Play,
   Maximize2,
   Minimize2,
   AlertTriangle,
@@ -21,6 +22,12 @@ import { KOTStatus } from '../../shared/enums';
 import KOTCard from '../components/kitchen/KOTCard';
 import StationFilter from '../components/kitchen/StationFilter';
 import { useSharedTicker } from '../hooks/useSharedTimer';
+import {
+  KOT_SOUND_OPTIONS,
+  normalizeKotSoundId,
+  playKotSound,
+  type KotSoundId,
+} from '../lib/kotSounds';
 
 const KitchenClock: React.FC = React.memo(() => {
   const now = useSharedTicker();
@@ -93,11 +100,25 @@ const KitchenDisplay: React.FC = () => {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem('kitchen.soundEnabled') === 'true';
   });
+  const [soundType, setSoundTypeState] = useState<KotSoundId>(() => {
+    if (typeof window === 'undefined') return 'classic';
+    try {
+      return normalizeKotSoundId(window.localStorage.getItem('kitchen.soundType'));
+    } catch {
+      return 'classic';
+    }
+  });
   const [audioBlocked, setAudioBlocked] = useState(false);
   const setSoundEnabled = (value: boolean) => {
     setSoundEnabledState(value);
     try {
       window.localStorage.setItem('kitchen.soundEnabled', value ? 'true' : 'false');
+    } catch { /* ignore quota / privacy mode */ }
+  };
+  const setSoundType = (value: KotSoundId) => {
+    setSoundTypeState(value);
+    try {
+      window.localStorage.setItem('kitchen.soundType', value);
     } catch { /* ignore quota / privacy mode */ }
   };
 
@@ -143,6 +164,34 @@ const KitchenDisplay: React.FC = () => {
     };
   }, []);
 
+  const triggerKotSound = React.useCallback(
+    (overrideSound?: KotSoundId, requireEnabled = true) => {
+      if (requireEnabled && !soundEnabled) return;
+      try {
+        const Ctor = (window as any).AudioContext || (window as any).webkitAudioContext;
+        if (!Ctor) return;
+        const ctx: AudioContext = audioCtxRef.current ?? new Ctor();
+        audioCtxRef.current = ctx;
+        const run = () => {
+          setAudioBlocked(false);
+          playKotSound(ctx, overrideSound ?? soundType);
+        };
+        if (ctx.state === 'suspended') {
+          ctx.resume().then(run).catch(() => setAudioBlocked(true));
+          return;
+        }
+        if (ctx.state !== 'running') {
+          setAudioBlocked(true);
+          return;
+        }
+        run();
+      } catch {
+        // Audio not available (autoplay blocked, etc.)
+      }
+    },
+    [soundEnabled, soundType]
+  );
+
   useEffect(() => {
     const ids = new Set(activeKOTs.map((k) => k.id));
 
@@ -174,49 +223,9 @@ const KitchenDisplay: React.FC = () => {
     }
 
     if (hasNew && soundEnabled) {
-      try {
-        const Ctor = (window as any).AudioContext || (window as any).webkitAudioContext;
-        if (!Ctor) return;
-        const ctx: AudioContext = audioCtxRef.current ?? new Ctor();
-        audioCtxRef.current = ctx;
-        if (ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-        }
-        if (ctx.state !== 'running') {
-          setAudioBlocked(true);
-          return;
-        }
-        setAudioBlocked(false);
-
-        const t0 = ctx.currentTime;
-        const DURATION = 2.0;
-
-        const lowOsc = ctx.createOscillator();
-        const highOsc = ctx.createOscillator();
-        lowOsc.type = 'square';
-        highOsc.type = 'sine';
-        lowOsc.frequency.value = 880;
-        highOsc.frequency.value = 1320;
-
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, t0);
-        gain.gain.exponentialRampToValueAtTime(0.9, t0 + 0.02);
-        gain.gain.setValueAtTime(0.9, t0 + DURATION - 0.15);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + DURATION);
-
-        lowOsc.connect(gain);
-        highOsc.connect(gain);
-        gain.connect(ctx.destination);
-
-        lowOsc.start(t0);
-        highOsc.start(t0);
-        lowOsc.stop(t0 + DURATION);
-        highOsc.stop(t0 + DURATION);
-      } catch {
-        // Audio not available (autoplay blocked, etc.)
-      }
+      triggerKotSound(soundType, true);
     }
-  }, [activeKOTs, soundEnabled]);
+  }, [activeKOTs, soundEnabled, soundType, triggerKotSound]);
 
   const filteredKOTs = useMemo(
     () => (selectedStation === 'all' ? activeKOTs : activeKOTs.filter((k) => k.station === selectedStation)),
@@ -364,6 +373,34 @@ const KitchenDisplay: React.FC = () => {
               {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
               <span className="hidden xl:inline">{soundEnabled ? t('kitchen.soundOn', 'Sound On') : t('kitchen.soundMuted', 'Muted')}</span>
             </button>
+            <div className="flex items-center rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 overflow-hidden h-[38px]">
+              <select
+                value={soundType}
+                onChange={(e) => {
+                  const next = normalizeKotSoundId(e.target.value);
+                  setSoundType(next);
+                  triggerKotSound(next, false);
+                }}
+                aria-label={t('kitchen.selectSound', 'Alert sound')}
+                title={t('kitchen.selectSound', 'Choose KOT alert sound')}
+                className="h-full pl-2.5 pr-1 bg-transparent text-xs font-medium text-gray-700 dark:text-slate-200 outline-none cursor-pointer"
+              >
+                {KOT_SOUND_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id} className="bg-white dark:bg-slate-900">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => triggerKotSound(soundType, false)}
+                aria-label={t('kitchen.testSound', 'Test sound')}
+                title={t('kitchen.testSound', 'Preview selected sound')}
+                className="h-full px-2 border-l border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors flex items-center justify-center"
+              >
+                <Play size={13} className="fill-current" />
+              </button>
+            </div>
             <button
               onClick={fetchKOTs}
               disabled={loading}

@@ -1,4 +1,5 @@
 import { BrowserWindow } from 'electron';
+import { getDb } from '../db/connection';
 import * as settingsRepo from '../db/repositories/settings.repo';
 import { mergeLayout, KOT_FIELD_DEFS } from '../../shared/receipt-layout';
 import {
@@ -187,7 +188,27 @@ Total Items: ${totalItems}
 </html>`.replace('{{FONT_SIZE}}', FONT_SIZE_MAP[fontSize]);
 }
 
-function printViaHtml(html: string, printerName: string | null): Promise<void> {
+export interface PrintKotOptions {
+  /**
+   * When true, never open an OS print dialog on the billing PC.
+   * Rejects immediately if no KOT printer is configured or matched.
+   */
+  silentOnly?: boolean;
+}
+
+function printViaHtml(
+  html: string,
+  printerName: string | null,
+  options?: PrintKotOptions,
+): Promise<void> {
+  const silentOnly = options?.silentOnly === true;
+
+  if (silentOnly && !printerName) {
+    return Promise.reject(
+      new Error('KOT printer is not configured in Settings on the billing PC.'),
+    );
+  }
+
   return new Promise((resolve, reject) => {
     const win = new BrowserWindow({
       show: false,
@@ -199,32 +220,45 @@ function printViaHtml(html: string, printerName: string | null): Promise<void> {
     win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
 
     win.webContents.on('did-finish-load', async () => {
-      let resolvedPrinterName: string | undefined;
-      if (printerName) {
-        const printers = await win.webContents.getPrintersAsync();
-        const match = printers.find(
-          (p) => p.name === printerName || p.displayName === printerName
-        );
-        resolvedPrinterName = match?.name;
-      }
-
-      const silent = !!resolvedPrinterName;
-      if (!silent) win.show();
-
-      const printOptions: Electron.WebContentsPrintOptions = {
-        silent,
-        printBackground: true,
-        ...(resolvedPrinterName ? { deviceName: resolvedPrinterName } : {}),
-      };
-
-      win.webContents.print(printOptions, (success, failureReason) => {
-        win.destroy();
-        if (success || failureReason === 'cancelled') {
-          resolve();
-        } else {
-          reject(new Error(`Print failed: ${failureReason}`));
+      try {
+        let resolvedPrinterName: string | undefined;
+        if (printerName) {
+          const printers = await win.webContents.getPrintersAsync();
+          const match = printers.find(
+            (p) => p.name === printerName || p.displayName === printerName
+          );
+          resolvedPrinterName = match?.name;
         }
-      });
+
+        if (silentOnly && !resolvedPrinterName) {
+          win.destroy();
+          reject(
+            new Error(`Configured KOT printer "${printerName}" was not found on the billing PC.`),
+          );
+          return;
+        }
+
+        const silent = !!resolvedPrinterName;
+        if (!silent) win.show();
+
+        const printOptions: Electron.WebContentsPrintOptions = {
+          silent,
+          printBackground: true,
+          ...(resolvedPrinterName ? { deviceName: resolvedPrinterName } : {}),
+        };
+
+        win.webContents.print(printOptions, (success, failureReason) => {
+          win.destroy();
+          if (success || failureReason === 'cancelled') {
+            resolve();
+          } else {
+            reject(new Error(`Print failed: ${failureReason}`));
+          }
+        });
+      } catch (err) {
+        win.destroy();
+        reject(err instanceof Error ? err : new Error('Print failed'));
+      }
     });
 
     win.webContents.on('did-fail-load', () => {
@@ -255,7 +289,10 @@ export function resolveKotPrinter(station?: string): string | null {
   return defaultKotPrinter;
 }
 
-export async function printKotReceipt(data: KOTPrintData): Promise<void> {
+export async function printKotReceipt(
+  data: KOTPrintData,
+  options?: PrintKotOptions,
+): Promise<void> {
   const savedPrinterName = resolveKotPrinter(data.station);
   const style = (settingsRepo.get('kot_item_style') ?? 'name_qty') as ItemStyle;
   const fontSize = (settingsRepo.get('kot_font_size') ?? 'small') as FontSize;
@@ -263,11 +300,74 @@ export async function printKotReceipt(data: KOTPrintData): Promise<void> {
 
   if (printMode === 'raster') {
     const html = generateKotHtml(data, style, fontSize, true);
-    await printViaHtml(html, savedPrinterName || null);
+    await printViaHtml(html, savedPrinterName || null, options);
     return;
   }
 
   const html = generateKotHtml(data, style, fontSize);
-  await printViaHtml(html, savedPrinterName || null);
+  await printViaHtml(html, savedPrinterName || null, options);
+}
+
+export async function printKotById(
+  kotId: number,
+  options?: PrintKotOptions,
+): Promise<void> {
+  const db = getDb();
+  const kot = db.prepare(`
+    SELECT k.*, o.order_number, o.order_type, o.parcel_name, o.parcel_number, t.name as table_name
+    FROM kots k
+    LEFT JOIN orders o ON k.order_id = o.id
+    LEFT JOIN tables t ON o.table_id = t.id
+    WHERE k.id = ?
+  `).get(kotId) as any;
+  if (!kot) throw new Error('KOT not found');
+
+  const items = db.prepare(`
+    SELECT ki.quantity, ki.order_item_id, oi.name, oi.notes
+    FROM kot_items ki
+    LEFT JOIN order_items oi ON ki.order_item_id = oi.id
+    WHERE ki.kot_id = ?
+  `).all(kotId) as any[];
+
+  const getAddons = db.prepare('SELECT name FROM order_item_addons WHERE order_item_id = ?');
+
+  const kotCountMode = settingsRepo.get('kot_count_mode') ?? 'daily';
+  let kotCountRow: { n: number } | undefined;
+  if (kotCountMode === 'daily') {
+    // Count KOTs created on the same calendar day as this KOT (local date).
+    kotCountRow = db.prepare(
+      "SELECT COUNT(*) AS n FROM kots WHERE date(created_at) = date((SELECT created_at FROM kots WHERE id = ?)) AND id <= ?"
+    ).get(kotId, kotId) as { n: number } | undefined;
+  } else {
+    // Total count: global ordinal position across all KOTs ever created.
+    kotCountRow = db.prepare(
+      'SELECT COUNT(*) AS n FROM kots WHERE id <= ?'
+    ).get(kotId) as { n: number } | undefined;
+  }
+  const kotCount = kotCountRow?.n ?? undefined;
+
+  await printKotReceipt(
+    {
+      kotNumber: kot.kot_number,
+      orderNumber: kot.order_number ?? '',
+      tableName: kot.order_type === 'dine_in' ? (kot.table_name ?? undefined) : undefined,
+      parcelName: kot.order_type === 'takeaway' ? (kot.parcel_name ?? undefined) : undefined,
+      parcelNumber: kot.order_type === 'takeaway' ? (kot.parcel_number ?? undefined) : undefined,
+      orderType: kot.order_type ?? 'dine_in',
+      items: items.map((i: any) => {
+        const addons = i.order_item_id ? (getAddons.all(i.order_item_id) as { name: string }[]) : [];
+        return {
+          name: i.name ?? 'Unknown',
+          quantity: i.quantity,
+          notes: i.notes ?? undefined,
+          addons: addons.length > 0 ? addons : undefined,
+        };
+      }),
+      printedAt: kot.printed_at,
+      kotCount,
+      station: kot.station ?? undefined,
+    },
+    options,
+  );
 }
 

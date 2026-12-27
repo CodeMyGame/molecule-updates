@@ -339,6 +339,9 @@
     "subtotal": "Subtotal",
     "taxComputedNote": "Tax + total are calculated on the billing PC.",
     "sendToKitchen": "Send to Kitchen",
+    "sendKotShort": "Send KOT",
+    "printKot": "Print KOT",
+    "reprintKot": "Reprint KOT",
     "addToOrderAndSendKot": "Add to Order & Send KOT",
     "addedToast": "Added {{name}}",
     "atLeastFromGroup": "Pick at least {{count}} from {{name}}",
@@ -348,8 +351,13 @@
     "failedToLoadMenu": "Could not load menu. Pull down to refresh.",
     "failedToLoadTables": "Could not load tables",
     "failedToSendOrder": "Could not send order to kitchen",
+    "failedToPrintKot": "Could not print KOT",
     "itemsAdded": "Items added to order!",
+    "itemsAddedAndPrinted": "Items added & KOT printed!",
     "orderSent": "Order sent!",
+    "orderSentAndPrinted": "Order sent & KOT printed!",
+    "orderSentPrinterWarn": "KOT sent, but print failed: {{error}}",
+    "kotReprinted": "KOT reprinted!",
     "allFloors": "All"
   },
   "customers": {

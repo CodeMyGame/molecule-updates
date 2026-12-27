@@ -13,6 +13,7 @@ import * as orderRepo from '../db/repositories/order.repo';
 import * as settingsRepo from '../db/repositories/settings.repo';
 import * as billingService from './billing.service';
 import * as inventoryService from './inventory.service';
+import * as kotPrintService from './kot-print.service';
 import { getDb } from '../db/connection';
 import { KOTStatus } from '../../shared/enums';
 import { logger } from '../utils/logger';
@@ -229,7 +230,7 @@ function authorizeDetailed(
 }
 
 // Build the KOT-creation logic mirroring the IPC handler in ipc/index.ts.
-function autoSendKot(orderId: number): void {
+function autoSendKot(orderId: number): number[] {
   const db = getDb();
   const orderItems = db.prepare(`
     SELECT oi.id, oi.menu_item_id, oi.quantity,
@@ -245,18 +246,42 @@ function autoSendKot(orderId: number): void {
     WHERE oi.order_id = ? AND oi.kot_status = 'pending'
   `).all(orderId) as any[];
 
-  if (orderItems.length === 0) return;
+  if (orderItems.length === 0) return [];
 
+  const multiStationEnabled = settingsRepo.get('multi_station_kot_printing') === 'true';
   const groups = new Map<string, { orderItemId: number; quantity: number }[]>();
   for (const oi of orderItems) {
-    const key = oi.station ?? '__none__';
+    const key = multiStationEnabled ? (oi.station ?? '__none__') : '__all__';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push({ orderItemId: oi.id, quantity: oi.quantity });
   }
+  const kotIds: number[] = [];
   for (const [key, items] of groups) {
-    const station = key === '__none__' ? undefined : key;
-    kotRepo.create(orderId, items, station);
+    const station = (key === '__none__' || key === '__all__') ? undefined : key;
+    const kot = kotRepo.create(orderId, items, station);
+    kotIds.push(kot.id);
   }
+  return kotIds;
+}
+
+async function printKotsSilently(kotIds: number[]): Promise<{ printed: boolean; printError?: string }> {
+  if (kotIds.length === 0) {
+    return { printed: false, printError: 'No KOT found to print.' };
+  }
+  const errors: string[] = [];
+  for (const kotId of kotIds) {
+    try {
+      await kotPrintService.printKotById(kotId, { silentOnly: true });
+    } catch (err: any) {
+      const msg = err?.message ?? 'Print failed';
+      logger.error('Waiter KOT print failed:', err, { kotId });
+      errors.push(msg);
+    }
+  }
+  if (errors.length > 0) {
+    return { printed: false, printError: errors[0] };
+  }
+  return { printed: true };
 }
 
 async function handleKitchenApi(
@@ -464,6 +489,7 @@ async function handleWaiterApi(
       }
     }
     try {
+      const shouldPrint = body?.printKot === true;
       if (Array.isArray(body?.items)) {
         body.items = body.items.map((it: any) => ({
           ...it,
@@ -471,12 +497,20 @@ async function handleWaiterApi(
         }));
       }
       const order = billingService.createOrder(body);
-      autoSendKot(order.id);
+      const kotIds = autoSendKot(order.id);
       // Claim ownership of this table for the waiter who just placed the order.
       if (typeof targetTableId === 'number') {
         setOwner(targetTableId, ip);
       }
-      sendJson(res, 200, orderRepo.getById(order.id));
+      const printResult = shouldPrint
+        ? await printKotsSilently(kotIds)
+        : { printed: false };
+      sendJson(res, 200, {
+        ...orderRepo.getById(order.id),
+        kotIds,
+        printRequested: shouldPrint,
+        ...printResult,
+      });
     } catch (err: any) {
       sendStatus(res, 400, err?.message ?? 'Failed to create order');
     }
@@ -521,6 +555,7 @@ async function handleWaiterApi(
       }
     }
     try {
+      const shouldPrint = body?.printKot === true;
       items = items.map((it: any) => ({
         ...it,
         taxRate: getEffectiveTaxRate(it.taxRate),
@@ -531,10 +566,58 @@ async function handleWaiterApi(
       } catch (deductErr) {
         logger.error('Inventory deduction failed for kitchen addItems:', deductErr, { orderId });
       }
-      autoSendKot(orderId);
-      sendJson(res, 200, orderRepo.getById(orderId));
+      const kotIds = autoSendKot(orderId);
+      const printResult = shouldPrint
+        ? await printKotsSilently(kotIds)
+        : { printed: false };
+      sendJson(res, 200, {
+        ...orderRepo.getById(orderId),
+        kotIds,
+        printRequested: shouldPrint,
+        ...printResult,
+      });
     } catch (err: any) {
       sendStatus(res, 400, err?.message ?? 'Failed to add items');
+    }
+    return true;
+  }
+
+  // POST /api/orders/:id/print-kot   reprints the latest KOT for an active order on the billing PC
+  const printKotMatch = pathname.match(/^\/api\/orders\/(\d+)\/print-kot$/);
+  if (req.method === 'POST' && printKotMatch) {
+    const orderId = Number(printKotMatch[1]);
+    loadOwners();
+    const order = orderRepo.getById(orderId) as any;
+    if (!order) {
+      sendStatus(res, 404, 'Order not found');
+      return true;
+    }
+    if (order.status !== 'active') {
+      sendStatus(res, 400, `Cannot print KOT: Order #${orderId} is ${order.status}`);
+      return true;
+    }
+    const orderTableId = order?.tableId ?? order?.table_id;
+    if (typeof orderTableId === 'number') {
+      const owner = tableOwners.get(orderTableId);
+      const ip = clientIp(req);
+      if (owner && owner !== ip) {
+        sendStatus(res, 403, 'This table is being handled by another waiter.');
+        return true;
+      }
+    }
+    const row = getDb()
+      .prepare('SELECT id FROM kots WHERE order_id = ? ORDER BY id DESC LIMIT 1')
+      .get(orderId) as { id: number } | undefined;
+    if (!row) {
+      sendStatus(res, 404, 'No KOT found for this order.');
+      return true;
+    }
+    try {
+      await kotPrintService.printKotById(row.id, { silentOnly: true });
+      sendJson(res, 200, { ok: true, printed: true, kotId: row.id });
+    } catch (err: any) {
+      logger.error('Waiter KOT reprint failed:', err, { orderId, kotId: row.id });
+      sendStatus(res, 500, err?.message ?? 'Failed to print KOT');
     }
     return true;
   }

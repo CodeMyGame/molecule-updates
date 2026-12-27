@@ -162,6 +162,7 @@ const Billing: React.FC = () => {
     getAddons,
     refetch: refetchMenu,
     invalidateItemCache,
+    reorderItems,
   } = useMenu();
 
   const {
@@ -2073,6 +2074,7 @@ const Billing: React.FC = () => {
               onItemAdded={refetchMenu}
               invalidateItemCache={invalidateItemCache}
               onRefreshMenu={refetchMenu}
+              onItemReorder={nameSort === 'none' && !searchQuery.trim() ? reorderItems : undefined}
               compact
               showPrices={(settings.show_menu_prices ?? 'true') !== 'false'}
               vegFilter={vegFilter}

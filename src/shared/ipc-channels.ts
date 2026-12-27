@@ -32,6 +32,8 @@ export const MENU = {
   forceDeleteItem: 'menu:forceDeleteItem',
   toggleAvailability: 'menu:toggleAvailability',
   togglePin: 'menu:togglePin',
+  reorderItems: 'menu:reorderItems',
+  resetItemOrder: 'menu:resetItemOrder',
   getTopSellingIds: 'menu:getTopSellingIds',
   replaceMenu: 'menu:replaceMenu',
 } as const;

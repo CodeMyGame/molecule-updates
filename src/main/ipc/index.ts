@@ -134,6 +134,16 @@ export function registerAllHandlers(): void {
   handle(MENU.forceDeleteItem, (id: number) => menuRepo.forceDeleteItem(id));
   handle(MENU.toggleAvailability, (id: number) => menuRepo.toggleAvailability(id));
   handle(MENU.togglePin, (id: number) => menuRepo.togglePin(id));
+  handle(MENU.reorderItems, (orderedIds: number[]) => {
+    menuRepo.reorderItems(orderedIds);
+    qrMenuCloudService.scheduleAutoPublish();
+    return { ok: true };
+  });
+  handle(MENU.resetItemOrder, (categoryId: number) => {
+    menuRepo.resetItemOrder(categoryId);
+    qrMenuCloudService.scheduleAutoPublish();
+    return { ok: true };
+  });
   handle(MENU.replaceMenu, (data: any) => menuRepo.replaceMenu(data));
   handle(MENU.getTopSellingIds, (limit: number) => {
     const db = getDb();
@@ -598,60 +608,7 @@ export function registerAllHandlers(): void {
 
   ipcMain.handle(KOT.printReceipt, async (_event, kotId: number): Promise<IpcResult<{ printed: boolean }>> => {
     try {
-      const db = getDb();
-      const kot = db.prepare(`
-        SELECT k.*, o.order_number, o.order_type, o.parcel_name, o.parcel_number, t.name as table_name
-        FROM kots k
-        LEFT JOIN orders o ON k.order_id = o.id
-        LEFT JOIN tables t ON o.table_id = t.id
-        WHERE k.id = ?
-      `).get(kotId) as any;
-      if (!kot) throw new Error('KOT not found');
-
-      const items = db.prepare(`
-        SELECT ki.quantity, ki.order_item_id, oi.name, oi.notes
-        FROM kot_items ki
-        LEFT JOIN order_items oi ON ki.order_item_id = oi.id
-        WHERE ki.kot_id = ?
-      `).all(kotId) as any[];
-
-      const getAddons = db.prepare('SELECT name FROM order_item_addons WHERE order_item_id = ?');
-
-      const kotCountMode = settingsRepo.get('kot_count_mode') ?? 'daily';
-      let kotCountRow: { n: number } | undefined;
-      if (kotCountMode === 'daily') {
-        // Count KOTs created on the same calendar day as this KOT (local date).
-        kotCountRow = db.prepare(
-          "SELECT COUNT(*) AS n FROM kots WHERE date(created_at) = date((SELECT created_at FROM kots WHERE id = ?)) AND id <= ?"
-        ).get(kotId, kotId) as { n: number } | undefined;
-      } else {
-        // Total count: global ordinal position across all KOTs ever created.
-        kotCountRow = db.prepare(
-          'SELECT COUNT(*) AS n FROM kots WHERE id <= ?'
-        ).get(kotId) as { n: number } | undefined;
-      }
-      const kotCount = kotCountRow?.n ?? undefined;
-
-      await kotPrintService.printKotReceipt({
-        kotNumber: kot.kot_number,
-        orderNumber: kot.order_number ?? '',
-        tableName: kot.order_type === 'dine_in' ? (kot.table_name ?? undefined) : undefined,
-        parcelName: kot.order_type === 'takeaway' ? (kot.parcel_name ?? undefined) : undefined,
-        parcelNumber: kot.order_type === 'takeaway' ? (kot.parcel_number ?? undefined) : undefined,
-        orderType: kot.order_type ?? 'dine_in',
-        items: items.map((i: any) => {
-          const addons = i.order_item_id ? (getAddons.all(i.order_item_id) as { name: string }[]) : [];
-          return {
-            name: i.name ?? 'Unknown',
-            quantity: i.quantity,
-            notes: i.notes ?? undefined,
-            addons: addons.length > 0 ? addons : undefined,
-          };
-        }),
-        printedAt: kot.printed_at,
-        kotCount,
-        station: kot.station ?? undefined,
-      });
+      await kotPrintService.printKotById(kotId);
       return { success: true, data: { printed: true } };
     } catch (err: any) {
       logger.error('KOT print failed:', err, { kotId });

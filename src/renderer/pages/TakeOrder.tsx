@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, Plus, Minus, Trash2, ShoppingCart, Check, Loader2, RefreshCw, Search, X } from 'lucide-react';
+import { ChevronLeft, Plus, Minus, Trash2, ShoppingCart, Check, Loader2, RefreshCw, Search, X, Printer, StickyNote } from 'lucide-react';
+import {
+  PRESET_COOKING_INSTRUCTIONS,
+  toggleCookingInstructionPreset,
+  isCookingInstructionPresetActive,
+} from '../../shared/cooking-instructions';
 import {
   waiterApi,
   type MenuCategory,
@@ -69,7 +74,8 @@ const TakeOrder: React.FC = () => {
   const [showExistingItems, setShowExistingItems] = useState(false);
   const [pendingTableSwitch, setPendingTableSwitch] = useState<Table | null>(null);
   const [pickerError, setPickerError] = useState('');
-  const [editingNoteUid, setEditingNoteUid] = useState<string | null>(null);
+  const [editingNoteLine, setEditingNoteLine] = useState<CartLine | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
 
   // Item picker (variations + addons)
   const [pickerItem, setPickerItem] = useState<MenuItem | null>(null);
@@ -82,8 +88,10 @@ const TakeOrder: React.FC = () => {
 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [showCart, setShowCart] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [submitMode, setSubmitMode] = useState<'send' | 'print' | null>(null);
+  const [reprintingKot, setReprintingKot] = useState(false);
   const [refreshingMenu, setRefreshingMenu] = useState(false);
+  const submitting = submitMode !== null;
 
   const loadWaiterMenu = useCallback(async (showSpinner: boolean) => {
     if (showSpinner) setLoadingMenu(true);
@@ -405,7 +413,20 @@ const TakeOrder: React.FC = () => {
     setCart((prev) => prev.filter((l) => l.uid !== uid));
   };
 
-  const submitOrder = async () => {
+  const handleReprintKot = async () => {
+    if (!existingOrderId || reprintingKot) return;
+    setReprintingKot(true);
+    try {
+      await waiterApi.printLatestKot(existingOrderId);
+      toast.success(t('waiter.kotReprinted', 'KOT reprinted!'), { duration: 2500, icon: '🖨️' });
+    } catch (err: any) {
+      toast.error(err?.message ?? t('waiter.failedToPrintKot', 'Could not print KOT'));
+    } finally {
+      setReprintingKot(false);
+    }
+  };
+
+  const submitOrder = async (shouldPrint: boolean) => {
     if (cart.length === 0) {
       toast.error(t('waiter.cartEmpty'));
       return;
@@ -414,7 +435,7 @@ const TakeOrder: React.FC = () => {
       toast.error(t('waiter.pickTableFirst'));
       return;
     }
-    setSubmitting(true);
+    setSubmitMode(shouldPrint ? 'print' : 'send');
     try {
       const orderTypeEnum = OrderType.DINE_IN;
 
@@ -429,19 +450,41 @@ const TakeOrder: React.FC = () => {
         addonIds: l.addonIds.length > 0 ? l.addonIds : undefined,
       }));
 
+      let result: any;
       if (existingOrderId) {
         // Append to the open order so we don't replace what the cashier/other waiters
         // already added. Server creates a KOT for just the new items.
-        await waiterApi.addItemsToOrder(existingOrderId, apiItems);
-        toast.success(t('waiter.itemsAdded'), { duration: 3000, icon: '✅' });
+        result = await waiterApi.addItemsToOrder(existingOrderId, apiItems, shouldPrint);
       } else {
-        await waiterApi.createOrder({
+        result = await waiterApi.createOrder({
           orderType: orderTypeEnum,
           tableId,
           staffId: 1, // tablet has no logged-in user; use a default staff id
           items: apiItems,
+          printKot: shouldPrint,
         });
-        toast.success(t('waiter.orderSent'), { duration: 3000, icon: '✅' });
+      }
+
+      if (shouldPrint && result?.printError) {
+        toast(
+          t('waiter.orderSentPrinterWarn', {
+            error: result.printError,
+            defaultValue: 'KOT sent, but print failed: {{error}}',
+          }),
+          { duration: 5000, icon: '⚠️' },
+        );
+      } else if (shouldPrint && result?.printed) {
+        toast.success(
+          existingOrderId
+            ? t('waiter.itemsAddedAndPrinted', 'Items added & KOT printed!')
+            : t('waiter.orderSentAndPrinted', 'Order sent & KOT printed!'),
+          { duration: 3000, icon: '🖨️' },
+        );
+      } else {
+        toast.success(
+          existingOrderId ? t('waiter.itemsAdded') : t('waiter.orderSent'),
+          { duration: 3000, icon: '✅' },
+        );
       }
 
       // Reset for the next order
@@ -454,7 +497,7 @@ const TakeOrder: React.FC = () => {
     } catch (err: any) {
       toast.error(err?.message ?? t('waiter.failedToSendOrder'));
     } finally {
-      setSubmitting(false);
+      setSubmitMode(null);
     }
   };
 
@@ -652,15 +695,26 @@ const TakeOrder: React.FC = () => {
               {t('waiter.addingToOrder', { orderNumber: String(existingOrderId).padStart(3, '0') })}
               {existingOrderItems.length > 0 && ` · ${t('waiter.alreadyOnTable', { count: existingOrderItems.length })}`}
             </span>
-            {existingOrderItems.length > 0 && (
+            <div className="flex items-center gap-3 shrink-0">
               <button
                 type="button"
-                onClick={() => setShowExistingItems((v) => !v)}
-                className="font-semibold underline text-amber-900 shrink-0"
+                onClick={handleReprintKot}
+                disabled={reprintingKot}
+                className="flex items-center gap-1 px-2 py-1 rounded-md bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 font-semibold text-[11px] disabled:opacity-50"
               >
-                {showExistingItems ? t('common.hide', 'Hide') : t('waiter.viewExisting', 'View Items')}
+                {reprintingKot ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />}
+                {t('waiter.reprintKot', 'Reprint KOT')}
               </button>
-            )}
+              {existingOrderItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowExistingItems((v) => !v)}
+                  className="font-semibold underline text-amber-900 shrink-0"
+                >
+                  {showExistingItems ? t('common.hide', 'Hide') : t('waiter.viewExisting', 'View Items')}
+                </button>
+              )}
+            </div>
           </div>
           {showExistingItems && existingOrderItems.length > 0 && (
             <div className="mt-1.5 pt-1.5 border-t border-amber-200/70 space-y-0.5 max-h-28 overflow-y-auto">
@@ -953,6 +1007,28 @@ const TakeOrder: React.FC = () => {
 
                   <div>
                     <p className="text-xs uppercase text-gray-500 mb-2">{t('waiter.notes')}</p>
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {PRESET_COOKING_INSTRUCTIONS.map((preset) => {
+                        const active = isCookingInstructionPresetActive(pickerNotes, preset.text);
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() =>
+                              setPickerNotes((prev) => toggleCookingInstructionPreset(prev, preset.text))
+                            }
+                            className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all select-none border flex items-center gap-1 ${
+                              active
+                                ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                                : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100 hover:border-gray-300'
+                            }`}
+                          >
+                            {active && <Check size={11} />}
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                     <input
                       type="text"
                       value={pickerNotes}
@@ -1006,29 +1082,23 @@ const TakeOrder: React.FC = () => {
                       {line.addonNames.length > 0 && (
                         <p className="text-xs text-gray-500">+ {line.addonNames.join(', ')}</p>
                       )}
-                      {editingNoteUid === line.uid ? (
-                        <input
-                          autoFocus
-                          type="text"
-                          value={line.notes ?? ''}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setCart((prev) => prev.map((c) => (c.uid === line.uid ? { ...c, notes: val || undefined } : c)));
-                          }}
-                          onBlur={() => setEditingNoteUid(null)}
-                          onKeyDown={(e) => e.key === 'Enter' && setEditingNoteUid(null)}
-                          placeholder={t('waiter.notesPlaceholder')}
-                          className="mt-1 w-full px-2 py-1 text-xs border border-blue-300 rounded outline-none"
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setEditingNoteUid(line.uid)}
-                          className="mt-0.5 text-[11px] text-blue-600 hover:underline text-left block"
-                        >
-                          {line.notes ? `📝 "${line.notes}"` : `+ ${t('waiter.addNote', 'Add note')}`}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingNoteLine(line);
+                          setNoteDraft(line.notes ?? '');
+                        }}
+                        className={`mt-1 inline-flex items-center gap-1 text-[11px] rounded-md px-1.5 py-0.5 text-left max-w-full ${
+                          line.notes
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200 font-medium'
+                            : 'text-blue-600 hover:underline px-0'
+                        }`}
+                      >
+                        <StickyNote size={11} className="shrink-0" />
+                        <span className="truncate">
+                          {line.notes ? line.notes : t('waiter.addNote', 'Add note')}
+                        </span>
+                      </button>
                       <p className="text-xs text-gray-500 mt-0.5">{formatCurrency(line.unitPrice)} × {line.quantity}</p>
                     </div>
                     <button onClick={() => removeLine(line.uid)} aria-label="Remove item" className="text-gray-400 hover:text-red-600 p-2 -mr-1 rounded-lg">
@@ -1062,14 +1132,137 @@ const TakeOrder: React.FC = () => {
                 <span className="font-semibold text-gray-900">{formatCurrency(cartTotal)}</span>
               </div>
               <p className="text-[11px] text-gray-400">{t('waiter.taxComputedNote')}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => submitOrder(false)}
+                  disabled={cart.length === 0 || submitting}
+                  className="w-full min-h-[46px] bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-2 rounded-lg text-sm disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {submitMode === 'send' ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}
+                  {t('waiter.sendKotShort', 'Send KOT')}
+                </button>
+                <button
+                  onClick={() => submitOrder(true)}
+                  disabled={cart.length === 0 || submitting}
+                  className="w-full min-h-[46px] bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-2 rounded-lg text-sm disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {submitMode === 'print' ? <Loader2 size={17} className="animate-spin" /> : <Printer size={17} />}
+                  {t('waiter.printKot', 'Print KOT')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Cooking Instructions & Preparation Notes Modal */}
+      {editingNoteLine && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-in">
+          <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col animate-slide-up shadow-xl">
+            <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+              <p className="font-semibold text-gray-900">
+                {t('cart.cookingInstructions', 'Cooking Instructions & Notes')}
+              </p>
               <button
-                onClick={submitOrder}
-                disabled={cart.length === 0 || submitting}
-                className="w-full bg-green-600 text-white font-semibold py-3 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2"
+                type="button"
+                onClick={() => setEditingNoteLine(null)}
+                aria-label="Close"
+                className="p-2 -mr-1 text-gray-500 rounded-lg"
               >
-                {submitting ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
-                {existingOrderId ? t('waiter.addToOrderAndSendKot') : t('waiter.sendToKitchen')}
+                ✕
               </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+              {/* Target Item Header */}
+              <div className="bg-amber-50/80 border border-amber-200 rounded-lg p-2.5 flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center text-amber-700 flex-shrink-0">
+                  <StickyNote size={16} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-gray-900 truncate">{editingNoteLine.name}</p>
+                </div>
+              </div>
+
+              {/* Quick Presets Section */}
+              <div>
+                <label className="text-xs font-semibold text-gray-700 block mb-1.5">
+                  {t('cart.quickPresets', 'Quick Presets (Click to Add / Remove)')}:
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESET_COOKING_INSTRUCTIONS.map((preset) => {
+                    const active = isCookingInstructionPresetActive(noteDraft, preset.text);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          setNoteDraft((prev) => toggleCookingInstructionPreset(prev, preset.text))
+                        }
+                        className={`px-2.5 py-1.5 rounded-full text-xs font-medium transition-all select-none border flex items-center gap-1 ${
+                          active
+                            ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100 hover:border-gray-300'
+                        }`}
+                      >
+                        {active && <Check size={11} />}
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Custom Instruction Input */}
+              <div>
+                <label className="text-xs font-semibold text-gray-700 block mb-1">
+                  {t('cart.customInstructions', 'Custom Preparation Note')}:
+                </label>
+                <textarea
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  placeholder={t('cart.notePlaceholder', 'e.g., Less spicy, no onion/garlic, extra crispy...')}
+                  rows={3}
+                  className="w-full text-sm px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-amber-400 resize-none"
+                />
+                <p className="text-[10px] text-gray-400 mt-1">
+                  {t('cart.kotNoteHint', 'These notes will be printed on the KOT and displayed on the Kitchen Display System (KDS).')}
+                </p>
+              </div>
+            </div>
+            <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setNoteDraft('')}
+                className="text-xs text-gray-500 hover:text-red-600 transition-colors font-medium px-2 py-2"
+              >
+                {t('common.clear', 'Clear Note')}
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingNoteLine(null)}
+                  className="min-h-[40px] px-3 py-2 border border-gray-300 rounded-lg text-xs font-semibold text-gray-700"
+                >
+                  {t('common.cancel', 'Cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const trimmed = noteDraft.trim();
+                    setCart((prev) =>
+                      prev.map((c) =>
+                        c.uid === editingNoteLine.uid
+                          ? { ...c, notes: trimmed || undefined }
+                          : c,
+                      ),
+                    );
+                    setEditingNoteLine(null);
+                    setNoteDraft('');
+                  }}
+                  className="min-h-[40px] px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold"
+                >
+                  {t('common.save', 'Save Instructions')}
+                </button>
+              </div>
             </div>
           </div>
         </div>
