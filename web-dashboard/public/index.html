@@ -165,10 +165,10 @@
   
   <!-- Header -->
   <header class="sticky top-0 z-40 bg-netflix-dark/80 backdrop-blur-xl border-b border-white/5">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div>
-          <h1 id="restName" class="text-white font-bold text-lg leading-tight">Molecule</h1>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div class="min-w-0">
+          <h1 id="restName" class="text-white font-bold text-lg leading-tight truncate whitespace-nowrap">Molecule</h1>
           <div id="syncInfo" class="flex items-center gap-1.5">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 live-dot"></span>
             <span id="syncText" class="text-[10px] text-zinc-400 font-medium">Connecting...</span>
@@ -177,14 +177,11 @@
         <span id="dayBadge" class="hidden ml-2 px-2 py-0.5 text-[10px] font-bold rounded bg-zinc-800 text-zinc-300"></span>
       </div>
       
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1 sm:gap-2 shrink-0">
         <button class="theme-toggle hidden"></button>
         <button id="soundToggleBtn" title="Toggle Sound Alerts" class="p-2 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white transition">
           <svg id="soundOnIcon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
           <svg id="soundOffIcon" class="w-5 h-5 text-zinc-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
-        </button>
-        <button id="whatsappShareBtn" title="Share Summary via WhatsApp" class="p-2 rounded-lg text-emerald-400 hover:bg-emerald-950/40 hover:text-emerald-300 transition">
-          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12.012 2c-5.506 0-9.989 4.478-9.99 9.984 0 1.758.459 3.474 1.33 4.988l-1.414 5.165 5.286-1.385c1.455.794 3.097 1.214 4.782 1.215h.004c5.505 0 9.988-4.478 9.989-9.985 0-2.668-1.038-5.176-2.924-7.062-1.886-1.886-4.394-2.92-7.063-2.92z"/></svg>
         </button>
         <button id="notifyBtn" class="hidden p-2 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white transition">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
@@ -494,13 +491,6 @@
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
             <span>Add App to Home Screen</span>
           </button>
-          <a href="/errors.html" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-zinc-900/90 border border-zinc-800/80 text-xs font-medium text-zinc-400 hover:text-red-400 hover:border-red-500/40 hover:bg-zinc-800 transition-all shadow-sm">
-            <svg class="w-3.5 h-3.5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-            </svg>
-            <span>System Error Logs</span>
-            <svg class="w-3 h-3 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-          </a>
         </div>
       </footer>
       
@@ -763,33 +753,6 @@
       const projected = openHoursPassed > 0 ? (revRupees / openHoursPassed) * 13 : revRupees; // Assuming 13h operating window
       $('targetProjectionVal').textContent = 'Projected EOD: ' + currencySymbol + num(Math.round(projected));
     }
-
-    // ── WhatsApp EOD Report Generator ──
-    $('whatsappShareBtn')?.addEventListener('click', () => {
-      if (!currentData) { showAppDialog({ message: 'No data available to share.' }); return; }
-      const p = currentData;
-      const c = p.cash || {};
-      const can = p.cancelledOrders || {};
-      const dateStr = p.date || new Date().toISOString().split('T')[0];
-
-      const text = `📊 *MOLECULE POS DAILY SUMMARY*
-📅 Date: ${dateStr}
-----------------------------------
-💰 *Total Revenue:* ${money(p.revenue)}
-📦 *Total Orders:* ${num(p.orders)} (Avg: ${money(p.averageOrderValue)})
-👥 *Total Covers:* ${num(p.covers)}
-----------------------------------
-💵 *Cash Drawer:* Sales ${money(c.sales)}
-🏷️ *Discounts:* ${money(p.discountTotal)} (${num(p.discountedOrders)} orders)
-❌ *Cancelled/Voids:* ${num(can.count)} orders (${money(can.value)})
-----------------------------------
-⭐ *Top Seller:* ${(p.topItems && p.topItems[0]) ? p.topItems[0].name + ' (' + p.topItems[0].quantity + ' sold)' : 'N/A'}
-----------------------------------
-_Sent from Molecule Owner Dashboard_`;
-
-      const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
-      window.open(url, '_blank');
-    });
 
     // ── CSV Export ──
     $('exportCsvBtn')?.addEventListener('click', () => {
