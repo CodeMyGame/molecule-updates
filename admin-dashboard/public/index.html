@@ -507,7 +507,6 @@
         const address = r.address || 'Address not specified';
         const phone = r.phone || null;
         const appVer = r.appVersion ? `v${r.licenseState ? r.appVersion : r.appVersion}` : 'POS';
-        const isOpen = !!r.dayOpen;
         const lastUpdateAt = getRestaurantUpdatedAt(r.updatedAt);
         const isOffline = isRestaurantOffline(lastUpdateAt);
 
@@ -516,23 +515,18 @@
         return `
           <article class="r-card glass sheen" aria-label="${escapeHtml(name)}" style="animation-delay:${Math.min(i, 12) * 35}ms">
 
-            <!-- Name & Open Status -->
+            <!-- Name & Connection Status -->
             <div>
               <div class="r-head">
                 <h3 class="r-name" title="${escapeHtml(name)}">${escapeHtml(name)}</h3>
-                <div class="r-statuses">
-                  <span class="chip ${isOpen ? 'chip-active chip-open' : 'chip-unknown'}">
-                    <span class="dot" aria-hidden="true"></span>${isOpen ? 'Open' : 'Closed'}
-                  </span>
-                  <span
-                    class="chip ${isOffline ? 'chip-offline' : 'chip-active'} restaurant-presence"
-                    data-updated-at="${lastUpdateAt ? lastUpdateAt.getTime() : ''}"
-                    title="${lastUpdateAt ? `Last update ${escapeHtml(lastUpdateAt.toLocaleString())}` : 'No update time available'}"
-                    aria-label="${isOffline ? 'Offline' : 'Online'}"
-                  >
-                    <span class="dot" aria-hidden="true"></span>${isOffline ? 'Offline' : 'Online'}
-                  </span>
-                </div>
+                <span
+                  class="chip ${isOffline ? 'chip-offline' : 'chip-active'} restaurant-presence"
+                  data-updated-at="${lastUpdateAt ? lastUpdateAt.getTime() : ''}"
+                  title="${lastUpdateAt ? `Last update ${escapeHtml(lastUpdateAt.toLocaleString())}` : 'No update time available'}"
+                  aria-label="${isOffline ? 'Offline' : 'Online'}"
+                >
+                  <span class="dot" aria-hidden="true"></span>${isOffline ? 'Offline' : 'Online'}
+                </span>
               </div>
 
               <div class="r-lines">

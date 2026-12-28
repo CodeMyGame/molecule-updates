@@ -547,8 +547,6 @@ body.lg h1, body.lg h2, body.lg h3, body.lg p { margin: 0; }
 @keyframes lg-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 .r-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-.r-statuses { display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem; flex-wrap: wrap; }
-.r-statuses .chip { flex-shrink: 0; }
 .r-name {
   font-size: 19px; font-weight: 600; letter-spacing: -0.022em; line-height: 1.25;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
