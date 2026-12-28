@@ -234,6 +234,7 @@ const Billing: React.FC = () => {
   const [showDiscount, setShowDiscount] = useState(false);
   const [showBillPreview, setShowBillPreview] = useState(false);
   const [billPreviewPostPayment, setBillPreviewPostPayment] = useState(false);
+  const [billPreviewAutoPrint, setBillPreviewAutoPrint] = useState(false);
   const [billCustomerPhone, setBillCustomerPhone] = useState<string | undefined>();
   const [billCoinInfo, setBillCoinInfo] = useState<{ earned: number; redeemed: number } | undefined>();
   const [vegFilter, setVegFilter] = useState<'all' | 'veg' | 'nonveg'>('all');
@@ -571,6 +572,7 @@ const Billing: React.FC = () => {
       setBillPreviewPostPayment(false);
       clearCart();
     }
+    setBillPreviewAutoPrint(false);
     setPostPaymentOrderId(null);
     setBillCustomerPhone(undefined);
     setBillCoinInfo(undefined);
@@ -1659,9 +1661,11 @@ const Billing: React.FC = () => {
         if (printBill) {
           setPostPaymentOrderId(orderId);
           setBillPreviewPostPayment(true);
+          setBillPreviewAutoPrint(settings.auto_print_bill === 'true');
           setShowBillPreview(true);
           // cart cleared when bill preview closes
         } else {
+          setBillPreviewAutoPrint(false);
           clearCart();
         }
       } catch {
@@ -2595,6 +2599,7 @@ const Billing: React.FC = () => {
           orderId={postPaymentOrderId ?? currentOrderId}
           customerPhone={billCustomerPhone}
           coinInfo={billCoinInfo}
+          autoPrint={billPreviewAutoPrint}
         />
       )}
 
