@@ -6,18 +6,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Molecule — Master Admin Dashboard</title>
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta id="themeColor" name="theme-color" content="#f5f5f7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Molecule Admin">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <script>
+    const savedTheme = localStorage.getItem('molecule-admin-theme');
+    document.documentElement.dataset.theme = savedTheme === 'light' || savedTheme === 'dark'
+      ? savedTheme
+      : window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.getElementById('themeColor').content = document.documentElement.dataset.theme === 'dark'
+      ? '#000000'
+      : '#f5f5f7';
+  </script>
   <!-- Inter is only a fallback for non-Apple platforms; Apple devices use SF Pro via the system font stack. -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/liquid-glass.css?v=3">
+  <link rel="stylesheet" href="/liquid-glass.css?v=5">
   <style>
-    #appConfirmDialog { width: min(92vw, 28rem); padding: 1.5rem; color: #151515; background: rgba(255,255,255,.96); border: 1px solid rgba(0,0,0,.12); border-radius: 1rem; box-shadow: 0 24px 80px rgba(0,0,0,.3); }
+    #appConfirmDialog { width: min(92vw, 28rem); padding: 1.5rem; color: var(--text); background: var(--glass-bg-solid); border: 1px solid var(--glass-hairline); border-radius: 1rem; box-shadow: 0 24px 80px rgba(0,0,0,.3); }
     #appConfirmDialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(4px); }
   </style>
 </head>
@@ -87,36 +95,72 @@
         </div>
 
         <div class="nav-actions">
-          <div class="account-pill" title="Signed in account">
-            <span class="avatar" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>
-            </span>
-            <span class="meta">
-              <small>Signed in as</small>
-              <span id="userEmailBadge">admin</span>
-            </span>
-          </div>
-          <button id="refreshBtn" class="btn btn-glass btn-icon" title="Refresh" aria-label="Refresh restaurants">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-          </button>
-          <button id="signOutBtn" class="btn btn-glass nav-signout" title="Sign Out" aria-label="Sign out">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-            <span class="btn-label-sm-hide">Sign Out</span>
+          <nav id="navMenu" class="nav-menu" aria-label="Dashboard navigation">
+            <a class="nav-link" href="#restaurantsSection">Restaurants</a>
+            <div class="account-pill" title="Signed in account">
+              <span class="avatar" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>
+              </span>
+              <span class="meta">
+                <small>Signed in as</small>
+                <span id="userEmailBadge">admin</span>
+              </span>
+            </div>
+            <button id="themeToggleBtn" class="btn btn-glass menu-action" type="button" aria-label="Switch to dark appearance">
+              <svg class="theme-icon-dark" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20.5 15.6A8.5 8.5 0 018.4 3.5 8.5 8.5 0 1020.5 15.6z"/></svg>
+              <svg class="theme-icon-light" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke-width="1.8"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+              <span id="themeToggleLabel">Dark appearance</span>
+            </button>
+            <button id="refreshBtn" class="btn btn-glass btn-icon menu-action" title="Refresh" aria-label="Refresh restaurants">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              <span class="menu-action-label">Refresh restaurants</span>
+            </button>
+            <button id="signOutBtn" class="btn btn-glass nav-signout menu-action" title="Sign Out" aria-label="Sign out">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+              <span class="btn-label-sm-hide">Sign Out</span>
+            </button>
+          </nav>
+          <button id="menuToggle" class="btn btn-glass menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="navMenu">
+            <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
           </button>
         </div>
       </div>
     </header>
+    <button id="menuScrim" class="menu-scrim" type="button" aria-label="Close navigation menu" tabindex="-1" hidden></button>
 
     <!-- Main Container -->
     <main class="page">
 
       <div class="page-head">
         <div>
-          <p class="eyebrow">Master Admin</p>
+          <p class="eyebrow">MASTER ADMIN <span aria-hidden="true">/</span> OVERVIEW</p>
           <h1 class="large-title">Restaurants</h1>
-          <p class="page-sub">Live revenue, day status and license health across every Molecule location.</p>
+          <p class="page-sub">A clear view of every location, its live status and daily performance.</p>
         </div>
       </div>
+
+      <section class="overview-grid" aria-label="Restaurant overview">
+        <article class="overview-card glass">
+          <span class="overview-label">Total locations</span>
+          <strong id="statTotal" class="overview-value">—</strong>
+          <span class="overview-note">Across your network</span>
+        </article>
+        <article class="overview-card glass">
+          <span class="overview-label">Online now</span>
+          <strong id="statOnline" class="overview-value">—</strong>
+          <span class="overview-note"><span class="status-dot status-dot-online" aria-hidden="true"></span>Updated within the last hour</span>
+        </article>
+        <article class="overview-card glass">
+          <span class="overview-label">Offline</span>
+          <strong id="statOffline" class="overview-value">—</strong>
+          <span class="overview-note"><span class="status-dot status-dot-offline" aria-hidden="true"></span>Needs a connection check</span>
+        </article>
+        <article class="overview-card overview-revenue glass">
+          <span class="overview-label">Today's revenue</span>
+          <strong id="statRevenue" class="overview-value">—</strong>
+          <span class="overview-note">Combined across all locations</span>
+        </article>
+      </section>
 
       <!-- Permission Warning Banner (Hidden by default, shown if rules error occurs) -->
       <div id="permissionWarning" class="hidden banner banner-warning glass" role="alert">
@@ -143,7 +187,7 @@
       </div>
 
       <!-- Filter, Search & Sort Bar -->
-      <section class="toolbar glass" aria-label="Search, filter and sort restaurants">
+      <section id="restaurantsSection" class="toolbar glass" aria-label="Search, filter and sort restaurants">
 
         <!-- Search -->
         <div class="search">
@@ -218,6 +262,67 @@
     const db = getFirestore(app);
 
     const $ = (id) => document.getElementById(id);
+    const themePreferenceKey = 'molecule-admin-theme';
+
+    function applyTheme(theme, persist = true) {
+      const nextTheme = theme === 'dark' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = nextTheme;
+      $('themeColor').content = nextTheme === 'dark' ? '#000000' : '#f5f5f7';
+      $('themeToggleLabel').textContent = nextTheme === 'dark' ? 'Light appearance' : 'Dark appearance';
+      $('themeToggleBtn').setAttribute('aria-label', `Switch to ${nextTheme === 'dark' ? 'light' : 'dark'} appearance`);
+      if (persist) localStorage.setItem(themePreferenceKey, nextTheme);
+    }
+
+    applyTheme(document.documentElement.dataset.theme, false);
+
+    const navMenu = $('navMenu');
+    const menuToggle = $('menuToggle');
+    const menuScrim = $('menuScrim');
+
+    function setMenuOpen(open, restoreFocus = false) {
+      navMenu.classList.toggle('is-open', open);
+      menuToggle.setAttribute('aria-expanded', String(open));
+      menuToggle.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
+      menuScrim.hidden = !open;
+      if (open) {
+        requestAnimationFrame(() => navMenu.querySelector('a, button')?.focus());
+      } else if (restoreFocus) {
+        menuToggle.focus();
+      }
+    }
+
+    menuToggle.addEventListener('click', () => {
+      setMenuOpen(menuToggle.getAttribute('aria-expanded') !== 'true');
+    });
+    menuScrim.addEventListener('click', () => setMenuOpen(false, true));
+    navMenu.addEventListener('click', (event) => {
+      const target = event.target.closest('a, button');
+      if (target && target.id !== 'signOutBtn') setMenuOpen(false, true);
+    });
+    navMenu.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return;
+      const items = [...navMenu.querySelectorAll('a[href], button:not(:disabled)')];
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && menuToggle.getAttribute('aria-expanded') === 'true') {
+        setMenuOpen(false, true);
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 900) setMenuOpen(false);
+    });
+    $('themeToggleBtn').addEventListener('click', () => {
+      applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+    });
 
     function showAppConfirm(message) {
       const dialog = $('appConfirmDialog');
@@ -318,6 +423,7 @@
     });
 
     $('signOutBtn').addEventListener('click', async () => {
+      setMenuOpen(false);
       if (await showAppConfirm('Sign out of Master Admin Dashboard?')) {
         await signOut(auth);
       }
@@ -440,12 +546,29 @@
       });
     }
 
-    setInterval(updateRestaurantPresence, 30_000);
+    function updateSummary() {
+      const online = restaurants.filter((restaurant) => (
+        !isRestaurantOffline(getRestaurantUpdatedAt(restaurant.updatedAt))
+      )).length;
+      const revenuePaise = restaurants.reduce((total, restaurant) => (
+        total + (Number(restaurant.todayRevenue) || 0)
+      ), 0);
+      $('statTotal').textContent = String(restaurants.length);
+      $('statOnline').textContent = String(online);
+      $('statOffline').textContent = String(restaurants.length - online);
+      $('statRevenue').textContent = formatCurrency(revenuePaise / 100);
+    }
+
+    setInterval(() => {
+      updateRestaurantPresence();
+      updateSummary();
+    }, 30_000);
 
     // ── Render Restaurant Grid ─────────────────────────────────────────────────
     function renderGrid() {
       const grid = $('restaurantGrid');
       const empty = $('emptyState');
+      updateSummary();
 
       const now = new Date();
       const fifteenDaysAhead = new Date();
