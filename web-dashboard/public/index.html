@@ -92,6 +92,27 @@
     .hover-lift { transition: transform 0.2s ease, box-shadow 0.2s ease; }
     .hover-lift:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.4); }
 
+    :where(button, a, input, select, textarea, .glass, [class*="card-grad-"], #dayBadge, #syncInfo) {
+      transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, opacity 180ms ease, transform 180ms ease;
+    }
+    #headerActions:not(.hidden) { animation: menu-enter 160ms ease-out both; }
+    #mobileMenuBtn svg { transition: transform 180ms ease; }
+    #mobileMenuBtn[aria-expanded="true"] svg { transform: rotate(90deg); }
+    #content.fade-up > section,
+    #content.fade-up > div,
+    #content.fade-up .glass { animation: dashboard-enter 420ms ease-out both; }
+    #content.fade-up > :nth-child(2) { animation-delay: 50ms; }
+    #content.fade-up > :nth-child(3) { animation-delay: 100ms; }
+    #content.fade-up > :nth-child(4) { animation-delay: 150ms; }
+    @keyframes menu-enter {
+      from { opacity: 0; transform: translateY(-5px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes dashboard-enter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
     html.light { color-scheme: light; }
     html.light body { background-color: #f4f4f5; color: #18181b; }
     html.light .glass { background: rgba(255,255,255,0.9); border-color: rgba(24,24,27,0.12); }
@@ -121,6 +142,14 @@
     ::-webkit-scrollbar-track { background: #0a0a0a; }
     ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #555; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
   </style>
 </head>
 <body class="antialiased min-h-screen selection:bg-netflix-red selection:text-white">
@@ -940,7 +969,40 @@
 
     // ── Live data ──
     let hasLive = false;
+    let lastLiveUpdateAt = null;
+    let restaurantDayOpen = false;
+    let hasRestaurantStatus = false;
+
+    function updateHeaderConnectionStatus() {
+      const isOffline = lastLiveUpdateAt && Date.now() - lastLiveUpdateAt.getTime() > 60 * 60 * 1000;
+      const syncText = $('syncText');
+      const syncDot = $('syncInfo').querySelector('.live-dot');
+      const badge = $('dayBadge');
+
+      syncText.textContent = lastLiveUpdateAt ? 'Updated ' + timeAgo(lastLiveUpdateAt) : 'Live';
+      syncDot.classList.toggle('bg-emerald-500', !isOffline);
+      syncDot.classList.toggle('bg-red-500', Boolean(isOffline));
+
+      if (!hasRestaurantStatus) return;
+      badge.classList.remove('hidden');
+      badge.textContent = isOffline ? 'OFFLINE' : restaurantDayOpen ? 'OPEN' : 'CLOSED';
+      badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full ' +
+        (isOffline
+          ? 'bg-red-500/20 text-red-400'
+          : restaurantDayOpen
+            ? 'bg-emerald-500/20 text-emerald-400'
+            : 'bg-zinc-800 text-zinc-400');
+      badge.setAttribute('aria-label', isOffline ? 'Restaurant offline' : restaurantDayOpen ? 'Restaurant open' : 'Restaurant closed');
+    }
+
+    setInterval(updateHeaderConnectionStatus, 30_000);
+
     function subscribe(uid) {
+      lastLiveUpdateAt = null;
+      restaurantDayOpen = false;
+      hasRestaurantStatus = false;
+      $('dayBadge').classList.add('hidden');
+      updateHeaderConnectionStatus();
       const base = `restaurants/${uid}`;
 
       unsubs.push(onSnapshot(doc(db, `${base}/meta/status`), (snap) => {
@@ -948,10 +1010,9 @@
         setCurrency(m.currency);
         $('restName').textContent = m.restaurantName || 'Dashboard';
         $('appVersion').textContent = m.appVersion ? ('v' + m.appVersion) : '';
-        const badge = $('dayBadge');
-        badge.classList.remove('hidden');
-        if (m.dayOpen) { badge.textContent = 'OPEN'; badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400'; }
-        else { badge.textContent = 'CLOSED'; badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400'; }
+        restaurantDayOpen = Boolean(m.dayOpen);
+        hasRestaurantStatus = true;
+        updateHeaderConnectionStatus();
         renderActiveOrders(m.activeOrders || [], m.activeOrderValue || 0);
 
         // Render License Info
@@ -994,8 +1055,9 @@
         if (!snap.exists()) { renderEmpty(); return; }
         renderLive(snap.data());
         const ts = snap.data().updatedAt;
-        const d = ts && ts.toDate ? ts.toDate() : null;
-        $('syncText').textContent = d ? ('Updated ' + timeAgo(d)) : 'Live';
+        const parsedDate = ts && typeof ts.toDate === 'function' ? ts.toDate() : ts instanceof Date ? ts : ts ? new Date(ts) : null;
+        lastLiveUpdateAt = parsedDate instanceof Date && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
+        updateHeaderConnectionStatus();
       }, (ex) => { $('syncText').textContent = 'Connection error'; console.error(ex); }));
 
       // daily (last 60) for trend/benchmarks
