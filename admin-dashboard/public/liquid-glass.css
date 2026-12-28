@@ -372,6 +372,8 @@ body.lg h1, body.lg h2, body.lg h3, body.lg p { margin: 0; }
 .chip-unlicensed, .chip-unknown { background: var(--gray-fill); color: var(--gray); }
 .chip-unlicensed .dot, .chip-unknown .dot { background: var(--gray-dot); }
 .chip-open .dot { background: var(--green-dot); box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.22); }
+.chip-offline { background: var(--red-fill); color: var(--red); }
+.chip-offline .dot { background: var(--red-dot); }
 
 /* Live indicator */
 .live-dot {
@@ -545,6 +547,8 @@ body.lg h1, body.lg h2, body.lg h3, body.lg p { margin: 0; }
 @keyframes lg-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 .r-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.r-statuses { display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem; flex-wrap: wrap; }
+.r-statuses .chip { flex-shrink: 0; }
 .r-name {
   font-size: 19px; font-weight: 600; letter-spacing: -0.022em; line-height: 1.25;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
@@ -553,6 +557,7 @@ body.lg h1, body.lg h2, body.lg h3, body.lg p { margin: 0; }
 .r-line { display: flex; align-items: flex-start; gap: 0.45rem; font-size: 13.5px; color: var(--text-secondary); line-height: 1.4; }
 .r-line svg { width: 14px; height: 14px; margin-top: 2px; flex-shrink: 0; opacity: 0.8; }
 .r-line .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.r-last-update span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .r-metric {
   border-radius: var(--radius-md);

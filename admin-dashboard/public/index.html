@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Inter is only a fallback for non-Apple platforms; Apple devices use SF Pro via the system font stack. -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/liquid-glass.css?v=1">
+  <link rel="stylesheet" href="/liquid-glass.css?v=2">
   <style>
     #appConfirmDialog { width: min(92vw, 28rem); padding: 1.5rem; color: #151515; background: rgba(255,255,255,.96); border: 1px solid rgba(0,0,0,.12); border-radius: 1rem; box-shadow: 0 24px 80px rgba(0,0,0,.3); }
     #appConfirmDialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(4px); }
@@ -383,6 +383,62 @@
       });
     });
 
+    function getRestaurantUpdatedAt(value) {
+      const date = value && typeof value.toDate === 'function'
+        ? value.toDate()
+        : value instanceof Date
+          ? value
+          : value != null
+            ? new Date(value)
+            : null;
+      return date instanceof Date && !Number.isNaN(date.getTime()) ? date : null;
+    }
+
+    function isRestaurantOffline(date, now = Date.now()) {
+      return !date || now - date.getTime() > 60 * 60 * 1000;
+    }
+
+    function relativeUpdateTime(date) {
+      const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+      if (seconds < 60) return 'just now';
+      if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+      if (seconds < 86400) return `${Math.floor(seconds / 3600)} hr ago`;
+      const days = Math.floor(seconds / 86400);
+      return `${days} day${days === 1 ? '' : 's'} ago`;
+    }
+
+    function formatLastUpdated(date) {
+      if (!date) return 'Last update unavailable';
+      const dateTime = date.toLocaleString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      return `Last update: ${dateTime} · ${relativeUpdateTime(date)}`;
+    }
+
+    function updateRestaurantPresence() {
+      document.querySelectorAll('.restaurant-presence').forEach((badge) => {
+        const timestamp = Number(badge.dataset.updatedAt);
+        const date = timestamp > 0 ? new Date(timestamp) : null;
+        const validDate = date && !Number.isNaN(date.getTime()) ? date : null;
+        const offline = isRestaurantOffline(validDate);
+        badge.className = `chip ${offline ? 'chip-offline' : 'chip-active'} restaurant-presence`;
+        badge.textContent = offline ? 'Offline' : 'Online';
+        badge.setAttribute('aria-label', offline ? 'Offline' : 'Online');
+        badge.title = validDate ? `Last update ${validDate.toLocaleString()}` : 'No update time available';
+
+        const lastUpdate = badge.closest('.r-card')?.querySelector('.r-last-update');
+        if (lastUpdate) {
+          lastUpdate.querySelector('span').textContent = formatLastUpdated(validDate);
+          lastUpdate.title = badge.title;
+        }
+      });
+    }
+
+    setInterval(updateRestaurantPresence, 30_000);
+
     // ── Render Restaurant Grid ─────────────────────────────────────────────────
     function renderGrid() {
       const grid = $('restaurantGrid');
@@ -452,6 +508,8 @@
         const phone = r.phone || null;
         const appVer = r.appVersion ? `v${r.licenseState ? r.appVersion : r.appVersion}` : 'POS';
         const isOpen = !!r.dayOpen;
+        const lastUpdateAt = getRestaurantUpdatedAt(r.updatedAt);
+        const isOffline = isRestaurantOffline(lastUpdateAt);
 
         const licenseInfo = getLicenseBadge(r.licenseExpiryDate, r.licenseState);
 
@@ -462,9 +520,19 @@
             <div>
               <div class="r-head">
                 <h3 class="r-name" title="${escapeHtml(name)}">${escapeHtml(name)}</h3>
-                <span class="chip ${isOpen ? 'chip-active chip-open' : 'chip-unknown'}">
-                  <span class="dot" aria-hidden="true"></span>${isOpen ? 'Open' : 'Closed'}
-                </span>
+                <div class="r-statuses">
+                  <span class="chip ${isOpen ? 'chip-active chip-open' : 'chip-unknown'}">
+                    <span class="dot" aria-hidden="true"></span>${isOpen ? 'Open' : 'Closed'}
+                  </span>
+                  <span
+                    class="chip ${isOffline ? 'chip-offline' : 'chip-active'} restaurant-presence"
+                    data-updated-at="${lastUpdateAt ? lastUpdateAt.getTime() : ''}"
+                    title="${lastUpdateAt ? `Last update ${escapeHtml(lastUpdateAt.toLocaleString())}` : 'No update time available'}"
+                    aria-label="${isOffline ? 'Offline' : 'Online'}"
+                  >
+                    <span class="dot" aria-hidden="true"></span>${isOffline ? 'Offline' : 'Online'}
+                  </span>
+                </div>
               </div>
 
               <div class="r-lines">
@@ -481,6 +549,10 @@
                     <span>${escapeHtml(phone)}</span>
                   </div>
                 ` : ''}
+                <div class="r-line r-last-update" title="${lastUpdateAt ? `Last update ${escapeHtml(lastUpdateAt.toLocaleString())}` : 'No update time available'}">
+                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-width="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 7v5l3 2"/></svg>
+                  <span>${escapeHtml(formatLastUpdated(lastUpdateAt))}</span>
+                </div>
               </div>
             </div>
 
