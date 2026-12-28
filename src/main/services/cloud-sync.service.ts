@@ -71,8 +71,8 @@ import { logger } from '../utils/logger';
 import * as licenseService from '../license/license.service';
 
 const CRED_FILE = 'cloud-credentials.bin';
-const AUTO_SYNC_MS = 15 * 60_000; // push at most every 15 minutes on the timer
-const DEBOUNCE_MS = 15_000; // coalesce event-driven pushes (payment, day open/close)
+const AUTO_SYNC_MS = 60 * 60_000; // push at most every 1 hour on the timer
+const DEBOUNCE_MS = 5 * 60_000; // coalesce event-driven pushes (payment, day open/close)
 
 let fbApp: FirebaseApp | null = null;
 let auth: Auth | null = null;
