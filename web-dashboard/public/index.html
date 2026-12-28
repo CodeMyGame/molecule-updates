@@ -87,6 +87,10 @@
     
     .hover-lift { transition: transform 0.2s ease, box-shadow 0.2s ease; }
     .hover-lift:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.4); }
+
+    #appDialog { width: min(92vw, 28rem); padding: 0; color: #fff; background: #18181b; border: 1px solid #3f3f46; border-radius: 1rem; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
+    #appDialog::backdrop { background: rgba(0,0,0,.7); backdrop-filter: blur(3px); }
+    #appDialogForm { padding: 1.5rem; }
     
     .card-grad-1 { background: linear-gradient(135deg, rgba(88,28,135,0.4) 0%, rgba(49,46,129,0.3) 100%); border-color: rgba(99,102,241,0.2); }
     .card-grad-2 { background: linear-gradient(135deg, rgba(6,78,59,0.4) 0%, rgba(19,78,74,0.3) 100%); border-color: rgba(16,185,129,0.2); }
@@ -99,6 +103,21 @@
   </style>
 </head>
 <body class="antialiased min-h-screen selection:bg-netflix-red selection:text-white">
+
+<dialog id="appDialog" aria-labelledby="appDialogTitle" aria-describedby="appDialogMessage">
+  <form id="appDialogForm" method="dialog">
+    <h2 id="appDialogTitle" class="text-lg font-bold"></h2>
+    <p id="appDialogMessage" class="mt-2 text-sm text-zinc-300 whitespace-pre-line"></p>
+    <label id="appDialogInputLabel" class="hidden mt-4 block text-xs font-medium text-zinc-300">
+      <span></span>
+      <input id="appDialogInput" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-red-500" />
+    </label>
+    <div class="mt-6 flex justify-end gap-2">
+      <button id="appDialogCancel" value="cancel" class="hidden rounded-lg border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800">Cancel</button>
+      <button id="appDialogConfirm" value="confirm" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500">OK</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- Initial Loader -->
 <div id="initialLoader" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-netflix-dark">
@@ -557,6 +576,31 @@
     let currentChartView = 'weekly';
     const $ = (id) => document.getElementById(id);
 
+    function showAppDialog({ title = 'Molecule', message, inputLabel, defaultValue = '', confirmLabel = 'OK' }) {
+      const dialog = $('appDialog');
+      const inputLabelElement = $('appDialogInputLabel');
+      const input = $('appDialogInput');
+      const cancelButton = $('appDialogCancel');
+      $('appDialogTitle').textContent = title;
+      $('appDialogMessage').textContent = message;
+      $('appDialogConfirm').textContent = confirmLabel;
+      inputLabelElement.classList.toggle('hidden', inputLabel == null);
+      inputLabelElement.querySelector('span').textContent = inputLabel || '';
+      cancelButton.classList.toggle('hidden', inputLabel == null);
+      input.value = defaultValue;
+      dialog.returnValue = '';
+
+      return new Promise((resolve) => {
+        const handleClose = () => {
+          dialog.removeEventListener('close', handleClose);
+          resolve(dialog.returnValue === 'confirm' ? (inputLabel == null ? true : input.value) : null);
+        };
+        dialog.addEventListener('close', handleClose);
+        dialog.showModal();
+        if (inputLabel != null) input.focus();
+      });
+    }
+
     // ── Sound & Web Audio Alert System ──
     let soundEnabled = localStorage.getItem('soundAlerts') === 'true';
     function updateSoundUI() {
@@ -677,8 +721,14 @@
     if (targetGoalEl) targetGoalEl.textContent = num(dailyTargetGoal);
 
     $('editTargetBtn')?.addEventListener('click', () => {
-      const input = prompt('Set Daily Revenue Goal Target (in Rupees):', dailyTargetGoal);
-      if (input !== null) {
+      showAppDialog({
+        title: 'Daily Revenue Goal',
+        message: 'Set the target amount for your daily revenue goal.',
+        inputLabel: 'Target amount (in Rupees)',
+        defaultValue: dailyTargetGoal,
+        confirmLabel: 'Save',
+      }).then((input) => {
+        if (input === null) return;
         const val = Number(input);
         if (!isNaN(val) && val > 0) {
           dailyTargetGoal = val;
@@ -686,7 +736,7 @@
           $('targetGoalVal').textContent = num(val);
           if (currentData) updateGoalTracker(currentData.revenue || 0);
         }
-      }
+      });
     });
 
     function updateGoalTracker(revenuePaise) {
@@ -716,7 +766,7 @@
 
     // ── WhatsApp EOD Report Generator ──
     $('whatsappShareBtn')?.addEventListener('click', () => {
-      if (!currentData) { alert('No data available to share'); return; }
+      if (!currentData) { showAppDialog({ message: 'No data available to share.' }); return; }
       const p = currentData;
       const c = p.cash || {};
       const can = p.cancelledOrders || {};
@@ -744,7 +794,7 @@ _Sent from Molecule Owner Dashboard_`;
     // ── CSV Export ──
     $('exportCsvBtn')?.addEventListener('click', () => {
       if (!historicalRows || !historicalRows.length) {
-        alert('No historical data available for export.');
+        showAppDialog({ message: 'No historical data available for export.' });
         return;
       }
 
@@ -2143,7 +2193,7 @@ _Sent from Molecule Owner Dashboard_`;
       try {
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') {
-          alert('Notification permission denied. Please allow notifications in your iPhone settings for this Home Screen App.');
+          showAppDialog({ message: 'Notification permission denied. Please allow notifications in your iPhone settings for this Home Screen App.' });
           return;
         }
 
@@ -2162,11 +2212,11 @@ _Sent from Molecule Owner Dashboard_`;
             subscription: JSON.stringify(sub),
             createdAt: new Date()
           });
-          alert('Daily revenue notifications enabled successfully! 🔔');
+          showAppDialog({ message: 'Daily revenue notifications enabled successfully! 🔔' });
         }
       } catch (err) {
         console.error('Subscription error:', err);
-        alert('Failed to register notifications: ' + err.message);
+        showAppDialog({ message: 'Failed to register notifications: ' + err.message });
       }
     }
 
@@ -2185,7 +2235,7 @@ _Sent from Molecule Owner Dashboard_`;
 
     async function handleInstallTrigger() {
       if (isStandalone) {
-        alert('Molecule is already installed on your home screen! 🎉');
+        showAppDialog({ message: 'Molecule is already installed on your home screen! 🎉' });
         return;
       }
 
@@ -2211,7 +2261,7 @@ _Sent from Molecule Owner Dashboard_`;
           console.error('[PWA] Prompt error:', err);
         }
       } else {
-        alert('To install Molecule on this device:\nTap the browser menu (⋮) and tap "Install app" or "Add to Home screen".');
+        showAppDialog({ message: 'To install Molecule on this device:\nTap the browser menu (⋮) and tap "Install app" or "Add to Home screen".' });
       }
     }
 

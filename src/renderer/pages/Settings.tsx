@@ -93,6 +93,7 @@ import {
   resolveActiveFestival,
 } from '../lib/festivalThemes';
 import { useDaySessionStore } from '../stores/daySession.store';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import {
   DELETE_ORDER_PASSWORD_KEY,
   cacheDeleteOrderPassword,
@@ -177,6 +178,7 @@ const Settings: React.FC = () => {
   const openWhatsNew = useWhatsNewStore((s) => s.openWhatsNew);
   const licenseStatus = useLicenseStore((s) => s.status);
   const { t, i18n } = useTranslation();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const CurrencyIcon = useLocaleCurrencyIcon();
   const countryId = useCountryStore((s) => s.countryId);
   const setCountryId = useCountryStore((s) => s.setCountryId);
@@ -318,7 +320,13 @@ const Settings: React.FC = () => {
 
   const handleDeleteOffer = async (id: number) => {
     if (!window.electronAPI.offers) return;
-    if (!window.confirm(t('toast.confirmDeleteOffer'))) return;
+    if (!(await confirm({
+      title: t('common.delete'),
+      message: t('toast.confirmDeleteOffer'),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      destructive: true,
+    }))) return;
     try {
       await ipc(window.electronAPI.offers.delete(id));
       await fetchOffers();
@@ -652,9 +660,15 @@ const Settings: React.FC = () => {
     }
   };
 
-  const handleSectionChange = (section: SettingsSection) => {
+  const handleSectionChange = async (section: SettingsSection) => {
     if (activeSection === 'restaurant' && restFormDirty && section !== 'restaurant') {
-      if (!window.confirm(t('settingsPage.discardRestaurantConfirm'))) {
+      if (!(await confirm({
+        title: t('common.confirm'),
+        message: t('settingsPage.discardRestaurantConfirm'),
+        confirmLabel: t('common.discard', 'Discard'),
+        cancelLabel: t('common.cancel'),
+        destructive: true,
+      }))) {
         return;
       }
       // Revert form to saved values
@@ -1555,7 +1569,13 @@ const Settings: React.FC = () => {
   };
 
   const handleCloudDisconnect = async () => {
-    if (!confirm(t('settingsPage.cloudDisconnectConfirm', 'Stop syncing to your remote mobile dashboard on this device?'))) return;
+    if (!(await confirm({
+      title: t('settingsPage.cloudDisconnect', 'Disconnect'),
+      message: t('settingsPage.cloudDisconnectConfirm', 'Stop syncing to your remote mobile dashboard on this device?'),
+      confirmLabel: t('settingsPage.disconnect', 'Disconnect'),
+      cancelLabel: t('common.cancel'),
+      destructive: true,
+    }))) return;
     try {
       await ipc(window.electronAPI.cloud.disconnect());
     } catch { /* ignore */ }
@@ -4401,6 +4421,7 @@ const Settings: React.FC = () => {
 
       {/* Change delete/master order password modal */}
       {renderChangeDeletePasswordModal()}
+      {confirmDialog}
     </div>
   );
 };

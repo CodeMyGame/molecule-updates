@@ -32,6 +32,7 @@ import { useInventory } from '../hooks/useInventory';
 import { useTaxTerminology } from '../hooks/useTaxTerminology';
 import { useMenu, type MenuItem } from '../hooks/useMenu';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { formatCurrency, formatDate } from '../lib/formatters';
 import { StockTransactionType, POStatus } from '../../shared/enums';
 import type {
@@ -606,6 +607,7 @@ const StockOverviewTab: React.FC<StockOverviewTabProps> = ({
   onAdjustStock,
 }) => {
   const { t } = useTranslation();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
 
   const columns = [
     {
@@ -691,9 +693,15 @@ const StockOverviewTab: React.FC<StockOverviewTabProps> = ({
             <Edit2 size={14} />
           </button>
           <button
-            onClick={(e) => {
+            onClick={async (e) => {
               e.stopPropagation();
-              if (confirm(t('inventory.deleteItemConfirm', { name: item.name }))) onDeleteItem(item);
+              if (await confirm({
+                title: t('common.delete'),
+                message: t('inventory.deleteItemConfirm', { name: item.name }),
+                confirmLabel: t('common.delete'),
+                cancelLabel: t('common.cancel'),
+                destructive: true,
+              })) onDeleteItem(item);
             }}
             className="p-1.5 text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
             title={t('common.delete')}
@@ -792,6 +800,7 @@ const StockOverviewTab: React.FC<StockOverviewTabProps> = ({
         keyExtractor={(item) => item.id}
         emptyMessage={t('inventory.noItemsFound')}
       />
+      {confirmDialog}
     </div>
   );
 };
@@ -1018,6 +1027,7 @@ const RecipesTab: React.FC<RecipesTabProps> = ({
 }) => {
   const items = propItems ?? menuItems ?? [];
   const { t } = useTranslation();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [internalSelectedId, setInternalSelectedId] = useState<number | null>(null);
   const [recipeMenuSearch, setRecipeMenuSearch] = useState('');
   const [debouncedRecipeSearch, setDebouncedRecipeSearch] = useState('');
@@ -1261,8 +1271,14 @@ const RecipesTab: React.FC<RecipesTabProps> = ({
                   width: '60px',
                   render: (r: Recipe) => (
                     <button
-                      onClick={() => {
-                        if (confirm(t('inventory.deleteRecipeConfirm', 'Remove this ingredient from recipe?'))) {
+                      onClick={async () => {
+                        if (await confirm({
+                          title: t('common.delete'),
+                          message: t('inventory.deleteRecipeConfirm', 'Remove this ingredient from recipe?'),
+                          confirmLabel: t('common.delete'),
+                          cancelLabel: t('common.cancel'),
+                          destructive: true,
+                        })) {
                           onDeleteRecipe(r.id);
                         }
                       }}
@@ -1285,6 +1301,7 @@ const RecipesTab: React.FC<RecipesTabProps> = ({
             <p className="text-xs">{t('inventory.selectItemForRecipe')}</p>
           </div>
         )}
+        {confirmDialog}
       </div>
     </div>
   );

@@ -33,6 +33,7 @@ import FestivalSidebarDecor from './FestivalSidebarDecor';
 import { useActiveFestival } from '../../hooks/useActiveFestival';
 import { useTranslation } from 'react-i18next';
 import { currencySymbolForLanguage } from '../../lib/currencyLocale';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 interface NavItem {
   key: string;
@@ -94,6 +95,7 @@ const Sidebar: React.FC = () => {
   const isAssistantOpen = useAssistantStore((s) => s.isOpen);
   const toggleAssistant = useAssistantStore((s) => s.toggleAssistant);
   const { t, i18n } = useTranslation();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const navigate = useNavigate();
   const location = useLocation();
   const navRef = useRef<HTMLElement | null>(null);
@@ -141,9 +143,18 @@ const Sidebar: React.FC = () => {
     fetchDaySession();
   }, [fetchDaySession]);
 
-  const handleNewOrder = () => {
+  const handleNewOrder = async () => {
     const hasUnsyncedItems = cartLength > syncedItemCount;
-    if (hasUnsyncedItems && !window.confirm(t('header.discardOrder'))) return;
+    if (
+      hasUnsyncedItems &&
+      !(await confirm({
+        title: t('common.confirm'),
+        message: t('header.discardOrder'),
+        confirmLabel: t('common.discard', 'Discard'),
+        cancelLabel: t('common.cancel'),
+        destructive: true,
+      }))
+    ) return;
     clearCart();
     navigate('/billing');
   };
@@ -557,6 +568,7 @@ const Sidebar: React.FC = () => {
         </div>,
         document.body
       )}
+      {confirmDialog}
     </aside>
   );
 };
