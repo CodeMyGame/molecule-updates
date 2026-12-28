@@ -13,9 +13,23 @@
   <!-- Inter is only a fallback for non-Apple platforms; Apple devices use SF Pro via the system font stack. -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/liquid-glass.css?v=1">
+  <style>
+    #appConfirmDialog { width: min(92vw, 28rem); padding: 1.5rem; color: #151515; background: rgba(255,255,255,.96); border: 1px solid rgba(0,0,0,.12); border-radius: 1rem; box-shadow: 0 24px 80px rgba(0,0,0,.3); }
+    #appConfirmDialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(4px); }
+  </style>
 </head>
 <body class="lg">
   <div class="lg-backdrop" aria-hidden="true"></div>
+  <dialog id="appConfirmDialog" aria-labelledby="appConfirmTitle" aria-describedby="appConfirmMessage">
+    <form method="dialog">
+      <h2 id="appConfirmTitle">Sign out?</h2>
+      <p id="appConfirmMessage"></p>
+      <div style="display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.5rem">
+        <button value="cancel" class="btn btn-glass">Cancel</button>
+        <button value="confirm" class="btn btn-primary">Sign out</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Initial Loading Screen -->
   <div id="initialLoader" class="lg-loader" role="status" aria-live="polite">
@@ -202,6 +216,20 @@
 
     const $ = (id) => document.getElementById(id);
 
+    function showAppConfirm(message) {
+      const dialog = $('appConfirmDialog');
+      $('appConfirmMessage').textContent = message;
+      dialog.returnValue = '';
+      return new Promise((resolve) => {
+        const handleClose = () => {
+          dialog.removeEventListener('close', handleClose);
+          resolve(dialog.returnValue === 'confirm');
+        };
+        dialog.addEventListener('close', handleClose);
+        dialog.showModal();
+      });
+    }
+
     let restaurants = [];
     let unsubSnapshot = null;
     let activeFilter = 'all';
@@ -287,7 +315,7 @@
     });
 
     $('signOutBtn').addEventListener('click', async () => {
-      if (confirm('Sign out of Master Admin Dashboard?')) {
+      if (await showAppConfirm('Sign out of Master Admin Dashboard?')) {
         await signOut(auth);
       }
     });

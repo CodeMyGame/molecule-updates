@@ -47,6 +47,7 @@ import Button from '../components/common/Button';
 import Modal from '../components/common/Modal';
 import ParcelNameModal from '../components/billing/ParcelNameModal';
 import VoidReasonModal from '../components/billing/VoidReasonModal';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
 type TableFormData = {
   name: string;
@@ -148,6 +149,7 @@ interface TableOrder {
 
 const Tables: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const { settings, fetchSettings } = useSettings();
 
   useEffect(() => {
@@ -1835,7 +1837,13 @@ const Tables: React.FC = () => {
                 const tbl = tableContextMenu.table;
                 if (tbl.status === 'occupied') return;
                 setTableContextMenu(null);
-                if (window.confirm(t('tables.confirmDeleteTable', { name: tbl.name }))) {
+                if (await confirm({
+                  title: t('tables.deleteTable'),
+                  message: t('tables.confirmDeleteTable', { name: tbl.name }),
+                  confirmLabel: t('common.delete'),
+                  cancelLabel: t('common.cancel'),
+                  destructive: true,
+                })) {
                   try { await deleteTable(tbl.id); } catch { /* handled */ }
                 }
               }}
@@ -2037,6 +2045,7 @@ const Tables: React.FC = () => {
           title={t('voidModal.cancelOrderTitle', 'Cancel Order — Select Reason')}
         />
       )}
+      {confirmDialog}
     </div>
   );
 };
