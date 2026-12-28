@@ -415,6 +415,13 @@ body.lg h1, body.lg h2, body.lg h3, body.lg p { margin: 0; }
   border-bottom: 0.5px solid var(--separator);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.04);
 }
+@media (max-width: 640px) {
+  #dashView > .navbar { padding-top: env(safe-area-inset-top, 0px); }
+  #dashView > .navbar .navbar-inner {
+    padding-left: max(clamp(1rem, 4vw, 2.5rem), env(safe-area-inset-left, 0px));
+    padding-right: max(clamp(1rem, 4vw, 2.5rem), env(safe-area-inset-right, 0px));
+  }
+}
 .navbar-inner {
   max-width: 1280px;
   margin: 0 auto;
