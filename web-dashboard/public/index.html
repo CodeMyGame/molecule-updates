@@ -24,6 +24,10 @@
       }
     })();
 
+    if (localStorage.getItem('theme') === 'light') {
+      document.documentElement.classList.add('light');
+    }
+
     // Early capture of beforeinstallprompt so it is NEVER missed
     window.deferredPrompt = null;
     window.addEventListener('beforeinstallprompt', function(e) {
@@ -87,6 +91,23 @@
     
     .hover-lift { transition: transform 0.2s ease, box-shadow 0.2s ease; }
     .hover-lift:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.4); }
+
+    html.light { color-scheme: light; }
+    html.light body { background-color: #f4f4f5; color: #18181b; }
+    html.light .glass { background: rgba(255,255,255,0.9); border-color: rgba(24,24,27,0.12); }
+    html.light #dashView > header { background-color: rgba(255,255,255,0.9); border-color: #e4e4e7; }
+    html.light [class*="bg-netflix-dark"] { background-color: #f4f4f5 !important; }
+    html.light [class*="bg-zinc-9"],
+    html.light [class*="bg-zinc-8"] { background-color: #fff !important; }
+    html.light [class~="text-white"] { color: #18181b !important; }
+    html.light [class*="text-zinc-"] { color: #52525b !important; }
+    html.light [class*="border-zinc-"],
+    html.light [class*="border-white/"] { border-color: #e4e4e7 !important; }
+    html.light [class*="bg-gradient-to-r"],
+    html.light [class*="bg-gradient-to-r"] [class~="text-white"],
+    html.light [class*="bg-red-"][class~="text-white"] { color: #fff !important; }
+    html.light #content section > .absolute { display: none; }
+    html.light #appDialog { color: #18181b; background: #fff; border-color: #d4d4d8; }
 
     #appDialog { width: min(92vw, 28rem); padding: 0; color: #fff; background: #18181b; border: 1px solid #3f3f46; border-radius: 1rem; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
     #appDialog::backdrop { background: rgba(0,0,0,.7); backdrop-filter: blur(3px); }
@@ -177,21 +198,34 @@
         <span id="dayBadge" class="hidden ml-2 px-2 py-0.5 text-[10px] font-bold rounded bg-zinc-800 text-zinc-300"></span>
       </div>
       
-      <div class="flex items-center gap-1 sm:gap-2 shrink-0">
-        <button class="theme-toggle hidden"></button>
-        <button id="soundToggleBtn" title="Toggle Sound Alerts" class="p-2 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white transition">
-          <svg id="soundOnIcon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
-          <svg id="soundOffIcon" class="w-5 h-5 text-zinc-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+      <div class="relative shrink-0">
+        <button id="mobileMenuBtn" type="button" class="sm:hidden p-2 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white transition" aria-label="Open menu" aria-expanded="false" aria-controls="headerActions">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <button id="notifyBtn" class="hidden p-2 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white transition">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-        </button>
-        <button id="refreshBtn" class="p-2 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white transition group">
-          <svg id="refreshIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-        </button>
-        <button id="signOutBtn" class="p-2 rounded-lg text-zinc-400 hover:bg-red-950/50 hover:text-netflix-red transition">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-        </button>
+        <div id="headerActions" class="hidden absolute right-0 top-full z-50 mt-2 min-w-52 flex-col gap-1 rounded-2xl border border-zinc-800 bg-zinc-950/95 p-2 shadow-2xl backdrop-blur-xl sm:static sm:mt-0 sm:flex sm:min-w-0 sm:flex-row sm:items-center sm:gap-1 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none">
+          <button id="themeToggleBtn" type="button" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-zinc-400 hover:bg-zinc-800 hover:text-white transition sm:w-auto sm:justify-center sm:px-2" aria-label="Switch to light mode" title="Switch to light mode" aria-pressed="false">
+            <svg id="themeLightIcon" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" stroke-width="2"/><path stroke-linecap="round" stroke-width="2" d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+            <svg id="themeDarkIcon" class="hidden w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.5 15.5A8.5 8.5 0 018.5 3.5 8.5 8.5 0 1020.5 15.5z"/></svg>
+            <span id="themeToggleLabel" class="text-sm sm:hidden">Light mode</span>
+          </button>
+          <button id="soundToggleBtn" title="Toggle Sound Alerts" aria-label="Toggle sound alerts" aria-pressed="false" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-zinc-400 hover:bg-zinc-800 hover:text-white transition sm:w-auto sm:justify-center sm:px-2">
+            <svg id="soundOnIcon" class="w-5 h-5 hidden shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+            <svg id="soundOffIcon" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+            <span id="soundToggleLabel" class="text-sm sm:hidden">Sound alerts</span>
+          </button>
+          <button id="notifyBtn" class="hidden flex w-full items-center gap-3 rounded-lg px-3 py-2 text-zinc-400 hover:bg-zinc-800 hover:text-white transition sm:w-auto sm:justify-center sm:px-2" aria-label="Enable notifications" title="Enable notifications">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+            <span class="text-sm sm:hidden">Notifications</span>
+          </button>
+          <button id="refreshBtn" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-zinc-400 hover:bg-zinc-800 hover:text-white transition group sm:w-auto sm:justify-center sm:px-2" aria-label="Refresh dashboard" title="Refresh dashboard">
+            <svg id="refreshIcon" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            <span class="text-sm sm:hidden">Refresh</span>
+          </button>
+          <button id="signOutBtn" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-zinc-400 hover:bg-red-950/50 hover:text-netflix-red transition sm:w-auto sm:justify-center sm:px-2" aria-label="Sign out" title="Sign out">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+            <span class="text-sm sm:hidden">Sign out</span>
+          </button>
+        </div>
       </div>
     </div>
   </header>
@@ -596,12 +630,16 @@
     function updateSoundUI() {
       const onIcon = $('soundOnIcon');
       const offIcon = $('soundOffIcon');
+      const soundToggleBtn = $('soundToggleBtn');
+      const soundToggleLabel = $('soundToggleLabel');
       if (!onIcon || !offIcon) return;
       if (soundEnabled) {
         onIcon.classList.remove('hidden'); offIcon.classList.add('hidden');
       } else {
         onIcon.classList.add('hidden'); offIcon.classList.remove('hidden');
       }
+      soundToggleBtn.setAttribute('aria-pressed', String(soundEnabled));
+      soundToggleLabel.textContent = soundEnabled ? 'Sound alerts on' : 'Sound alerts off';
     }
     updateSoundUI();
     $('soundToggleBtn')?.addEventListener('click', () => {
@@ -848,6 +886,43 @@
       icon.style.transform = 'rotate(360deg)';
       setTimeout(() => { icon.style.transition = ''; icon.style.transform = ''; }, 650);
       window.location.reload();
+    });
+
+    const headerActions = $('headerActions');
+    const mobileMenuBtn = $('mobileMenuBtn');
+    function closeHeaderMenu() {
+      const isDesktop = window.matchMedia('(min-width: 640px)').matches;
+      headerActions.classList.remove('flex');
+      headerActions.classList.toggle('hidden', !isDesktop);
+      mobileMenuBtn.setAttribute('aria-expanded', 'false');
+      mobileMenuBtn.setAttribute('aria-label', 'Open menu');
+    }
+
+    mobileMenuBtn.addEventListener('click', () => {
+      const isOpen = mobileMenuBtn.getAttribute('aria-expanded') === 'true';
+      headerActions.classList.toggle('hidden', isOpen);
+      headerActions.classList.toggle('flex', !isOpen);
+      mobileMenuBtn.setAttribute('aria-expanded', String(!isOpen));
+      mobileMenuBtn.setAttribute('aria-label', isOpen ? 'Open menu' : 'Close menu');
+    });
+
+    window.addEventListener('resize', closeHeaderMenu);
+
+    headerActions.addEventListener('click', (event) => {
+      if (event.target.closest?.('button')) closeHeaderMenu();
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!headerActions.contains(event.target) && !mobileMenuBtn.contains(event.target)) {
+        closeHeaderMenu();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && mobileMenuBtn.getAttribute('aria-expanded') === 'true') {
+        closeHeaderMenu();
+        mobileMenuBtn.focus();
+      }
     });
 
     let unsubs = [];
@@ -2130,11 +2205,22 @@
     }
 
     // ── Theme toggle ──
-    document.querySelectorAll('.theme-toggle').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const isDark = document.documentElement.classList.toggle('dark');
-        localStorage.setItem('theme', isDark ? 'dark' : 'light');
-      });
+    const themeToggleBtn = $('themeToggleBtn');
+    function updateThemeToggleUI() {
+      const isLight = document.documentElement.classList.contains('light');
+      themeToggleBtn.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
+      themeToggleBtn.setAttribute('title', isLight ? 'Switch to dark mode' : 'Switch to light mode');
+      themeToggleBtn.setAttribute('aria-pressed', String(isLight));
+      $('themeToggleLabel').textContent = isLight ? 'Dark mode' : 'Light mode';
+      $('themeLightIcon').classList.toggle('hidden', isLight);
+      $('themeDarkIcon').classList.toggle('hidden', !isLight);
+    }
+
+    updateThemeToggleUI();
+    themeToggleBtn.addEventListener('click', () => {
+      const isLight = document.documentElement.classList.toggle('light');
+      localStorage.setItem('theme', isLight ? 'light' : 'dark');
+      updateThemeToggleUI();
     });
 
     // ── PWA Notification Support ──
