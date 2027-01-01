@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '../components/common/Button';
+import BillPreview from '../components/billing/BillPreview';
 import DataTable from '../components/common/DataTable';
 import { formatCurrency, formatDate, formatDateTime } from '../lib/formatters';
 import { ipc } from '../lib/ipc';
@@ -265,6 +266,9 @@ const Reports: React.FC = () => {
   const [paymentMode, setPaymentMode] = useState<'cash' | 'card' | 'upi'>('cash');
   const [completing, setCompleting] = useState(false);
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
+  const [printingOrderId, setPrintingOrderId] = useState<number | null>(null);
+  const [billPreviewOrder, setBillPreviewOrder] = useState<any | null>(null);
+  const [showBillPreview, setShowBillPreview] = useState(false);
   const [expandedOrderItems, setExpandedOrderItems] = useState<any[]>([]);
   const [expandedOrderLoading, setExpandedOrderLoading] = useState(false);
   const [orderFilterStatus, setOrderFilterStatus] = useState('');
@@ -425,6 +429,21 @@ const Reports: React.FC = () => {
   const handleOpenCompleteModal = (order: any) => {
     setCompleteOrder(order);
     setPaymentMode('cash');
+  };
+
+  const handlePrintOrder = async (orderId: number) => {
+    setPrintingOrderId(orderId);
+    try {
+      const order = await ipc<any>(window.electronAPI.orders.getById(orderId));
+      if (!order) throw new Error(t('reports.orderNotFound', 'Order not found'));
+      const orderSummary = orderHistory.find((entry) => entry.id === orderId);
+      setBillPreviewOrder({ ...order, staffName: order.staffName ?? orderSummary?.staffName });
+      setShowBillPreview(true);
+    } catch (err: any) {
+      toast.error(err?.message ?? t('bill.printerNotAvailable'));
+    } finally {
+      setPrintingOrderId(null);
+    }
   };
 
   const confirmCompleteOrder = async () => {
@@ -1467,6 +1486,19 @@ const Reports: React.FC = () => {
                         title={t('reports.completeOrder', 'Complete Order')}
                       >
                         <CheckCircle size={14} />
+                      </button>
+                    )}
+                    {order.status === 'completed' && (
+                      <button
+                        onClick={() => void handlePrintOrder(order.id)}
+                        disabled={printingOrderId === order.id}
+                        className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors disabled:opacity-50"
+                        title={t('bill.printBill')}
+                        aria-label={t('bill.printBill')}
+                      >
+                        {printingOrderId === order.id
+                          ? <Loader2 size={14} className="animate-spin" />
+                          : <Printer size={14} />}
                       </button>
                     )}
                     <button
@@ -2561,6 +2593,17 @@ const Reports: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+      {showBillPreview && billPreviewOrder && (
+        <BillPreview
+          isOpen={showBillPreview}
+          onClose={() => {
+            setShowBillPreview(false);
+            setBillPreviewOrder(null);
+          }}
+          orderId={billPreviewOrder.id}
+          savedOrder={billPreviewOrder}
+        />
       )}
     </div>
   );
