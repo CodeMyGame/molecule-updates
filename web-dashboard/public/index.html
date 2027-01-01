@@ -68,7 +68,7 @@
         extend: {
           fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
           colors: {
-            netflix: { red: '#E50914', dark: '#0a0a0a' }
+            netflix: { gold: '#D4A52E', dark: '#0a0a0a' }
           }
         },
       },
@@ -141,6 +141,11 @@
     html.light [class*="bg-gradient-to-r"],
     html.light [class*="bg-gradient-to-r"] [class~="text-white"],
     html.light [class*="bg-red-"][class~="text-white"] { color: #fff !important; }
+    html.light [class*="from-amber-"][class~="text-black"] { color: #241a06 !important; }
+    html:not(.light) [class~="bg-netflix-gold"] { background-color: #efc45d !important; }
+    html:not(.light) [class~="text-netflix-gold"] { color: #f2cd72 !important; }
+    html:not(.light) [class*="from-netflix-gold"] { --tw-gradient-from: #efc45d var(--tw-gradient-from-position); }
+    html.light [class~="text-netflix-gold"] { color: #805900 !important; }
     html.light #content section > .absolute { display: none; }
     html.light #appDialog { color: #18181b; background: #fff; border-color: #d4d4d8; }
 
@@ -166,7 +171,7 @@
     }
   </style>
 </head>
-<body class="antialiased min-h-screen selection:bg-netflix-red selection:text-white">
+<body class="antialiased min-h-screen selection:bg-netflix-gold selection:text-black">
 
 <dialog id="appDialog" aria-labelledby="appDialogTitle" aria-describedby="appDialogMessage">
   <form id="appDialogForm" method="dialog">
@@ -174,29 +179,29 @@
     <p id="appDialogMessage" class="mt-2 text-sm text-zinc-300 whitespace-pre-line"></p>
     <label id="appDialogInputLabel" class="hidden mt-4 block text-xs font-medium text-zinc-300">
       <span></span>
-      <input id="appDialogInput" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-red-500" />
+      <input id="appDialogInput" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-netflix-gold" />
     </label>
     <div class="mt-6 flex justify-end gap-2">
       <button id="appDialogCancel" value="cancel" class="hidden rounded-lg border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800">Cancel</button>
-      <button id="appDialogConfirm" value="confirm" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500">OK</button>
+      <button id="appDialogConfirm" value="confirm" class="rounded-lg bg-netflix-gold px-4 py-2 text-sm font-semibold text-black hover:bg-amber-500">OK</button>
     </div>
   </form>
 </dialog>
 
 <!-- Initial Loader -->
 <div id="initialLoader" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-netflix-dark">
-  <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-netflix-red animate-spin mb-4"></div>
+  <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-netflix-gold animate-spin mb-4"></div>
   <p class="text-zinc-500 font-medium tracking-wide">Loading Molecule...</p>
 </div>
 
 <!-- Login View -->
 <div id="loginView" class="hidden min-h-screen flex items-center justify-center p-4 bg-netflix-dark relative overflow-hidden">
-  <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-netflix-red/10 rounded-full blur-[100px] pointer-events-none"></div>
+  <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-netflix-gold/10 rounded-full blur-[100px] pointer-events-none"></div>
   
   <div class="glass w-full max-w-md rounded-2xl p-8 relative z-10">
     <div class="text-center mb-8">
-      <div class="inline-flex items-center justify-center w-16 h-16 rounded-xl bg-netflix-dark border border-zinc-800 shadow-[0_0_30px_rgba(229,9,20,0.3)] mb-4">
-        <svg class="w-8 h-8 text-netflix-red" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-xl bg-netflix-dark border border-zinc-800 shadow-[0_0_30px_rgba(212,165,46,0.3)] mb-4">
+        <svg class="w-8 h-8 text-netflix-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
       <h1 class="text-2xl font-bold text-white tracking-tight">Welcome Back</h1>
       <p class="text-zinc-400 text-sm mt-2">Sign in to your dashboard</p>
@@ -205,19 +210,19 @@
     <form id="loginForm" class="space-y-5">
       <div>
         <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Email</label>
-        <input type="email" id="email" required class="w-full bg-zinc-900/50 border border-zinc-700/50 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-netflix-red focus:ring-1 focus:ring-netflix-red transition-colors" placeholder="name@restaurant.com">
+        <input type="email" id="email" required class="w-full bg-zinc-900/50 border border-zinc-700/50 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-netflix-gold focus:ring-1 focus:ring-netflix-gold transition-colors" placeholder="name@restaurant.com">
       </div>
       <div>
         <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Password</label>
-        <input type="password" id="password" required class="w-full bg-zinc-900/50 border border-zinc-700/50 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-netflix-red focus:ring-1 focus:ring-netflix-red transition-colors" placeholder="••••••••">
+        <input type="password" id="password" required class="w-full bg-zinc-900/50 border border-zinc-700/50 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-netflix-gold focus:ring-1 focus:ring-netflix-gold transition-colors" placeholder="••••••••">
       </div>
-      <div id="loginError" class="hidden text-netflix-red text-sm font-medium text-center bg-red-950/30 py-2 rounded border border-red-900/50"></div>
-      <button type="submit" id="loginBtn" class="w-full bg-gradient-to-r from-red-700 to-netflix-red hover:from-red-600 hover:to-red-500 text-white font-bold py-3 rounded-lg transition-all shadow-[0_0_20px_rgba(229,9,20,0.4)]">Sign in</button>
+      <div id="loginError" class="hidden text-red-400 text-sm font-medium text-center bg-red-950/30 py-2 rounded border border-red-900/50"></div>
+      <button type="submit" id="loginBtn" class="w-full bg-gradient-to-r from-amber-600 to-netflix-gold hover:from-amber-500 hover:to-amber-400 text-black font-bold py-3 rounded-lg transition-all shadow-[0_0_20px_rgba(212,165,46,0.3)]">Sign in</button>
     </form>
     
     <div class="mt-6 pt-4 border-t border-zinc-800/80 text-center">
       <button type="button" id="loginInstallBtn" class="inline-flex items-center gap-2 text-xs font-semibold text-zinc-400 hover:text-white transition">
-        <svg class="w-4 h-4 text-netflix-red" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+        <svg class="w-4 h-4 text-netflix-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
         <span>Install App on iPhone / Android</span>
       </button>
     </div>
@@ -264,7 +269,7 @@
             <svg id="refreshIcon" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
             <span class="text-sm sm:hidden">Refresh</span>
           </button>
-          <button id="signOutBtn" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-zinc-400 hover:bg-red-950/50 hover:text-netflix-red transition sm:w-auto sm:justify-center sm:px-2" aria-label="Sign out" title="Sign out">
+          <button id="signOutBtn" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-zinc-400 hover:bg-red-950/50 hover:text-red-400 transition sm:w-auto sm:justify-center sm:px-2" aria-label="Sign out" title="Sign out">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
             <span class="text-sm sm:hidden">Sign out</span>
           </button>
@@ -289,7 +294,7 @@
       
       <!-- Hero Section -->
       <section class="relative rounded-3xl overflow-hidden pt-12 pb-10 px-6 border border-white/5 bg-netflix-dark shadow-2xl">
-        <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-netflix-red/20 via-netflix-dark to-netflix-dark pointer-events-none"></div>
+        <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-netflix-gold/20 via-netflix-dark to-netflix-dark pointer-events-none"></div>
         <div class="relative z-10 flex flex-col items-center text-center">
           
           <div id="periodTabs" class="inline-flex bg-zinc-900/80 backdrop-blur-md p-1 rounded-full mb-8 border border-zinc-800">
@@ -301,14 +306,14 @@
           </div>
 
           <div id="customDateRange" class="hidden mb-6 flex flex-wrap justify-center items-center gap-2 bg-zinc-900/60 p-2 rounded-xl border border-zinc-800 backdrop-blur-sm fade-up">
-            <input type="date" id="customStart" class="bg-zinc-800 border-none rounded-lg px-3 py-1.5 text-sm text-white focus:ring-1 focus:ring-netflix-red">
+            <input type="date" id="customStart" class="bg-zinc-800 border-none rounded-lg px-3 py-1.5 text-sm text-white focus:ring-1 focus:ring-netflix-gold">
             <span class="text-zinc-500 text-sm">to</span>
-            <input type="date" id="customEnd" class="bg-zinc-800 border-none rounded-lg px-3 py-1.5 text-sm text-white focus:ring-1 focus:ring-netflix-red">
-            <button id="applyCustomDates" class="bg-netflix-red hover:bg-red-600 text-white text-sm font-semibold px-4 py-1.5 rounded-lg transition-colors">Apply</button>
-            <p id="customRangeError" class="hidden w-full text-center text-netflix-red text-xs mt-1"></p>
+            <input type="date" id="customEnd" class="bg-zinc-800 border-none rounded-lg px-3 py-1.5 text-sm text-white focus:ring-1 focus:ring-netflix-gold">
+            <button id="applyCustomDates" class="bg-netflix-gold hover:bg-amber-500 text-black text-sm font-semibold px-4 py-1.5 rounded-lg transition-colors">Apply</button>
+            <p id="customRangeError" class="hidden w-full text-center text-red-400 text-xs mt-1"></p>
           </div>
 
-          <h2 class="text-xs font-bold uppercase tracking-[0.2em] text-netflix-red mb-2">Gross Revenue</h2>
+          <h2 class="text-xs font-bold uppercase tracking-[0.2em] text-netflix-gold mb-2">Gross Revenue</h2>
           <div id="periodRevenue" class="text-5xl sm:text-7xl font-black text-white tracking-tighter mb-3 shadow-black drop-shadow-lg">₹0.00</div>
           <div id="periodSub" class="text-zinc-400 font-medium mb-6">0 order(s)</div>
 
@@ -318,10 +323,10 @@
               <span class="text-zinc-400 font-semibold flex items-center gap-1">
                 🎯 Target Goal: <button id="editTargetBtn" class="underline text-zinc-300 hover:text-white font-bold" title="Click to set goal">₹<span id="targetGoalVal">50,000</span></button>
               </span>
-              <span id="targetPercentVal" class="text-netflix-red font-bold">0%</span>
+              <span id="targetPercentVal" class="text-netflix-gold font-bold">0%</span>
             </div>
             <div class="h-2.5 w-full bg-zinc-800 rounded-full overflow-hidden mb-2">
-              <div id="targetProgressBar" class="h-full bg-gradient-to-r from-red-700 to-netflix-red rounded-full transition-all duration-700" style="width: 0%"></div>
+              <div id="targetProgressBar" class="h-full bg-gradient-to-r from-amber-600 to-netflix-gold rounded-full transition-all duration-700" style="width: 0%"></div>
             </div>
             <div class="flex justify-between text-[11px] text-zinc-500 font-medium">
               <span id="targetRemainingVal">₹50,000 remaining</span>
@@ -335,7 +340,7 @@
       <section id="activityTickerSection" class="glass rounded-2xl p-4 fade-up" style="animation-delay: 0.05s;">
         <div class="flex items-center justify-between mb-3 px-1">
           <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-netflix-red animate-ping"></span>
+            <span class="w-2 h-2 rounded-full bg-netflix-gold animate-ping"></span>
             <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Live Activity Feed</h2>
           </div>
           <button id="clearTickerBtn" class="text-[11px] text-zinc-500 hover:text-zinc-300 transition">Clear Log</button>
@@ -452,12 +457,12 @@
               <div id="lpDiscountCount" class="text-xs text-zinc-500 mt-1">0 discounted order(s)</div>
             </div>
             <div class="glass rounded-2xl p-5 flex flex-col justify-center relative overflow-hidden group">
-              <div class="absolute right-0 top-0 w-32 h-32 bg-netflix-red/10 rounded-full blur-3xl group-hover:bg-netflix-red/20 transition-colors"></div>
+              <div class="absolute right-0 top-0 w-32 h-32 bg-red-500/10 rounded-full blur-3xl group-hover:bg-red-500/20 transition-colors"></div>
               <div class="flex items-center justify-between mb-3">
-                <div class="w-10 h-10 rounded-full bg-red-500/20 flex items-center justify-center text-netflix-red">
+                <div class="w-10 h-10 rounded-full bg-red-500/20 flex items-center justify-center text-red-400">
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                 </div>
-                <span id="voidRateBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-red-500/20 text-netflix-red">0% rate</span>
+                <span id="voidRateBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-red-500/20 text-red-400">0% rate</span>
               </div>
               <div class="flex items-baseline gap-2 mb-1">
                 <div id="lpCancelled" class="text-3xl font-bold text-white">0</div>
@@ -516,7 +521,7 @@
         <div class="glass rounded-2xl p-5 flex flex-col">
           <div class="flex items-center justify-between mb-5">
             <h2 class="text-sm font-bold uppercase tracking-wider text-zinc-400">Low Stock</h2>
-            <span id="lowStockCount" class="hidden px-2 py-0.5 rounded-full bg-netflix-red/20 text-netflix-red text-xs font-bold"></span>
+            <span id="lowStockCount" class="hidden px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 text-xs font-bold"></span>
           </div>
           <div id="lowStock" class="space-y-3 flex-1 overflow-y-auto max-h-48 no-scrollbar pr-2"></div>
         </div>
@@ -564,7 +569,7 @@
           License: <span id="licenseExpiry"></span>
         </div>
         <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
-          <button id="installAppBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-red-600 to-netflix-red hover:from-red-500 hover:to-red-400 text-white text-xs font-semibold shadow-lg shadow-red-900/30 transition-all hover:scale-105 active:scale-95">
+          <button id="installAppBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-netflix-gold hover:from-amber-500 hover:to-amber-400 text-black text-xs font-semibold shadow-lg shadow-amber-900/30 transition-all hover:scale-105 active:scale-95">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
             <span>Add App to Home Screen</span>
           </button>
@@ -577,7 +582,7 @@
 
 <!-- Floating Install Pill on Mobile -->
 <div id="floatingInstallBanner" class="hidden fixed bottom-4 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 max-w-sm mx-auto transition-all duration-300">
-  <div class="glass border border-red-500/30 bg-zinc-950/95 shadow-2xl rounded-2xl p-2.5 px-3.5 flex items-center justify-between gap-3">
+  <div class="glass border border-netflix-gold/30 bg-zinc-950/95 shadow-2xl rounded-2xl p-2.5 px-3.5 flex items-center justify-between gap-3">
     <div class="flex items-center gap-2.5 min-w-0">
       <img src="/icon-192.png" alt="Molecule" class="w-8 h-8 rounded-lg shadow-md shrink-0">
       <div class="text-left truncate">
@@ -586,7 +591,7 @@
       </div>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
-      <button id="floatingInstallBtn" type="button" class="px-3 py-1.5 rounded-lg bg-netflix-red hover:bg-red-600 text-white text-xs font-semibold shadow-md transition">
+      <button id="floatingInstallBtn" type="button" class="px-3 py-1.5 rounded-lg bg-netflix-gold hover:bg-amber-500 text-black text-xs font-semibold shadow-md transition">
         Install
       </button>
       <button id="closeFloatingBannerBtn" type="button" class="p-1 rounded-lg text-zinc-500 hover:text-white transition" title="Dismiss">
@@ -1123,7 +1128,7 @@
         diffEl.textContent = 'Balanced'; diffEl.className = 'text-sm font-bold px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400';
       } else {
         diffEl.textContent = (diff > 0 ? '+' : '') + money(diff);
-        diffEl.className = 'text-sm font-bold px-2.5 py-1 rounded-lg bg-red-500/20 text-netflix-red';
+        diffEl.className = 'text-sm font-bold px-2.5 py-1 rounded-lg bg-red-500/20 text-red-400';
       }
 
       // Low stock (today / "right now")
@@ -1135,7 +1140,7 @@
       ls.innerHTML = low.length ? low.map((s) => `
         <div class="flex items-center justify-between">
           <span class="text-sm text-zinc-300 truncate">${escapeHtml(s.name)}</span>
-          <span class="text-xs font-semibold text-netflix-red">${num(s.currentStock)} / ${num(s.minStock)} ${escapeHtml(s.unit || '')}</span>
+          <span class="text-xs font-semibold text-red-400">${num(s.currentStock)} / ${num(s.minStock)} ${escapeHtml(s.unit || '')}</span>
         </div>`).join('') : `<div class="flex items-center gap-2 text-sm text-emerald-400"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> All stocked up</div>`;
     }
 
@@ -1780,13 +1785,13 @@
       if (discBadge) {
         discBadge.textContent = discRate + '% rate';
         discBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded ' +
-          (Number(discRate) > 10 ? 'bg-red-500/20 text-netflix-red' : 'bg-amber-500/20 text-amber-400');
+          (Number(discRate) > 10 ? 'bg-red-500/20 text-red-400' : 'bg-amber-500/20 text-amber-400');
       }
       const voidBadge = $('voidRateBadge');
       if (voidBadge) {
         voidBadge.textContent = voidRate + '% rate';
         voidBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded ' +
-          (Number(voidRate) > 5 ? 'bg-red-500/20 text-netflix-red' : 'bg-zinc-800 text-zinc-400');
+          (Number(voidRate) > 5 ? 'bg-red-500/20 text-red-400' : 'bg-zinc-800 text-zinc-400');
       }
 
       // Sales Velocity (Sales/hr & Orders/hr)
@@ -1874,7 +1879,7 @@
           secVal.textContent = 'Minor Discrepancy';
           secSub.textContent = 'Check cash drawer or discounts';
         } else {
-          secBadge.className = 'px-2 py-0.5 rounded text-xs font-bold bg-red-500/20 text-netflix-red';
+          secBadge.className = 'px-2 py-0.5 rounded text-xs font-bold bg-red-500/20 text-red-400';
           secVal.textContent = 'High Leakage Risk';
           secSub.textContent = 'Cash mismatch or high voids detected';
         }
