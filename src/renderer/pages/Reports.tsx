@@ -41,6 +41,7 @@ import { useTaxTerminology } from '../hooks/useTaxTerminology';
 import { useLocaleCurrencyIcon } from '../hooks/useLocaleCurrencyIcon';
 import { currencySymbolForLanguage } from '../lib/currencyLocale';
 import { fetchDeleteOrderPassword } from '../lib/masterPassword';
+import { buildSimpleReceiptText } from '../lib/receiptText';
 
 const DailySalesChart = React.lazy(() => import('../components/reports/ReportCharts').then((m) => ({ default: m.DailySalesChart })));
 const TopItemsBarChart = React.lazy(() => import('../components/reports/ReportCharts').then((m) => ({ default: m.TopItemsBarChart })));
@@ -265,6 +266,7 @@ const Reports: React.FC = () => {
   const [paymentMode, setPaymentMode] = useState<'cash' | 'card' | 'upi'>('cash');
   const [completing, setCompleting] = useState(false);
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
+  const [printingOrderId, setPrintingOrderId] = useState<number | null>(null);
   const [expandedOrderItems, setExpandedOrderItems] = useState<any[]>([]);
   const [expandedOrderLoading, setExpandedOrderLoading] = useState(false);
   const [orderFilterStatus, setOrderFilterStatus] = useState('');
@@ -425,6 +427,25 @@ const Reports: React.FC = () => {
   const handleOpenCompleteModal = (order: any) => {
     setCompleteOrder(order);
     setPaymentMode('cash');
+  };
+
+  const handlePrintOrder = async (orderId: number) => {
+    setPrintingOrderId(orderId);
+    try {
+      const order = await ipc<any>(window.electronAPI.orders.getById(orderId));
+      if (!order) throw new Error(t('reports.orderNotFound', 'Order not found'));
+      const restaurant = await ipc<any>(window.electronAPI.settings.getRestaurant());
+      const receiptText = buildSimpleReceiptText(restaurant, order);
+      await ipc(window.electronAPI.bill.printReceipt(receiptText, {
+        orderNo: String(order.orderNumber),
+        amount: order.grandTotal,
+      }));
+      toast.success(t('reports.billPrinted', 'Bill sent to printer'));
+    } catch (err: any) {
+      toast.error(err?.message ?? t('bill.printerNotAvailable'));
+    } finally {
+      setPrintingOrderId(null);
+    }
   };
 
   const confirmCompleteOrder = async () => {
@@ -1467,6 +1488,19 @@ const Reports: React.FC = () => {
                         title={t('reports.completeOrder', 'Complete Order')}
                       >
                         <CheckCircle size={14} />
+                      </button>
+                    )}
+                    {order.status === 'completed' && (
+                      <button
+                        onClick={() => void handlePrintOrder(order.id)}
+                        disabled={printingOrderId === order.id}
+                        className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors disabled:opacity-50"
+                        title={t('bill.printBill')}
+                        aria-label={t('bill.printBill')}
+                      >
+                        {printingOrderId === order.id
+                          ? <Loader2 size={14} className="animate-spin" />
+                          : <Printer size={14} />}
                       </button>
                     )}
                     <button
