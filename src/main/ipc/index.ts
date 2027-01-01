@@ -28,6 +28,7 @@ import {
 } from '../../shared/ipc-channels';
 import * as errorLogger from '../services/error-logger.service';
 import { registerLicenseHandlers } from '../license/license.ipc';
+import * as licenseService from '../license/license.service';
 
 import * as menuRepo from '../db/repositories/menu.repo';
 import * as orderRepo from '../db/repositories/order.repo';
@@ -344,6 +345,9 @@ export function registerAllHandlers(): void {
       throw new Error('INVALID_PIN');
     }
     clearPinFailures();
+    if (await licenseService.checkLicenseRevocationOnLogin()) {
+      throw new Error('LICENSE_CANCELLED');
+    }
     return staff;
   });
   handle(STAFF.verifyPin, async (pin: string) => {

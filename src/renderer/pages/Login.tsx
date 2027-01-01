@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Lock, Delete, ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth.store';
+import { useLicenseStore } from '../stores/license.store';
 import { useUIStore } from '../stores/ui.store';
 import FestivalSidebarDecor from '../components/layout/FestivalSidebarDecor';
 import { useActiveFestival } from '../hooks/useActiveFestival';
@@ -73,6 +74,16 @@ const Login: React.FC = () => {
       navigate('/billing', { replace: true });
     } catch (err: any) {
       const raw = String(err?.message ?? 'INVALID_PIN');
+      if (raw === 'LICENSE_CANCELLED') {
+        useLicenseStore.getState().markUnlicensed();
+        const message = t('activate.licenseCancelled', {
+          defaultValue: 'Your license has been cancelled. Please contact your vendor.',
+        });
+        toast.error(message, { duration: 6000 });
+        navigate('/activate', { replace: true });
+        setPin('');
+        return;
+      }
       setErrorRaw(raw);
       setErrorDisplay(mapLoginError(raw, t));
       setPin('');

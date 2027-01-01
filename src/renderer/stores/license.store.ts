@@ -7,6 +7,7 @@ interface LicenseState {
   isLoading: boolean;
   fetch: () => Promise<void>;
   activate: (key: string) => Promise<LicenseStatus>;
+  markUnlicensed: () => void;
 }
 
 export const useLicenseStore = create<LicenseState>((set, get) => ({
@@ -30,4 +31,6 @@ export const useLicenseStore = create<LicenseState>((set, get) => ({
     set({ status });
     return status;
   },
+
+  markUnlicensed: () => set({ status: { state: 'unlicensed' }, isLoading: false }),
 }));
