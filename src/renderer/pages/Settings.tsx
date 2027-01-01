@@ -143,6 +143,7 @@ const SETTING_KEYS = [
   'require_cancel_password',
   DELETE_ORDER_PASSWORD_KEY,
   'auto_print_bill',
+  'auto_print_without_preview',
   'bill_center_print',
   'printer_bill',
   'printer_kot',
