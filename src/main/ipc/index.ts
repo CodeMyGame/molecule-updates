@@ -345,10 +345,8 @@ export function registerAllHandlers(): void {
       throw new Error('INVALID_PIN');
     }
     clearPinFailures();
-    if (await licenseService.checkLicenseRevocationOnLogin()) {
-      throw new Error('LICENSE_CANCELLED');
-    }
-    return staff;
+    const licenseCancelled = await licenseService.checkLicenseRevocationOnLogin();
+    return { ...staff, licenseCancelled };
   });
   handle(STAFF.verifyPin, async (pin: string) => {
     try {

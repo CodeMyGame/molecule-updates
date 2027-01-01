@@ -69,21 +69,17 @@ const Login: React.FC = () => {
     }
 
     try {
-      await login(pin);
+      const licenseCancelled = await login(pin);
+      if (licenseCancelled) {
+        useLicenseStore.getState().showRevocationNotice();
+        setPin('');
+        navigate('/billing', { replace: true });
+        return;
+      }
       toast.success(t('login.welcomeBack'));
       navigate('/billing', { replace: true });
     } catch (err: any) {
       const raw = String(err?.message ?? 'INVALID_PIN');
-      if (raw === 'LICENSE_CANCELLED') {
-        useLicenseStore.getState().markUnlicensed();
-        const message = t('activate.licenseCancelled', {
-          defaultValue: 'Your license has been cancelled. Please contact your vendor.',
-        });
-        toast.error(message, { duration: 6000 });
-        navigate('/activate', { replace: true });
-        setPin('');
-        return;
-      }
       setErrorRaw(raw);
       setErrorDisplay(mapLoginError(raw, t));
       setPin('');

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/auth.store';
 import { useLicenseStore } from '../../stores/license.store';
 import { useCountryStore } from '../../stores/country.store';
@@ -7,6 +7,10 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 import LicenseExpiryBanner from '../license/LicenseExpiryBanner';
 import TaxRegionSettingsSync from '../tax/TaxRegionSettingsSync';
+import Modal from '../common/Modal';
+import Button from '../common/Button';
+import { ShieldX } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useTourStore } from '../../stores/tour.store';
 import { useWhatsNewStore } from '../../stores/whatsNew.store';
 import { useAssistantStore } from '../../stores/assistant.store';
@@ -35,6 +39,7 @@ const SIDEBAR_ROUTE_ORDER: Record<string, number> = {
 const ProtectedRoute: React.FC = () => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const currentUser = useAuthStore((s) => s.currentUser);
+  const logout = useAuthStore((s) => s.logout);
   const openTour = useTourStore((s) => s.openTour);
   const isTourOpen = useTourStore((s) => s.isOpen);
   const isWhatsNewOpen = useWhatsNewStore((s) => s.isOpen);
@@ -76,7 +81,11 @@ const ProtectedRoute: React.FC = () => {
   }, [isAuthenticated, openTour]);
   const status = useLicenseStore((s) => s.status);
   const isLoading = useLicenseStore((s) => s.isLoading);
+  const revocationNoticeOpen = useLicenseStore((s) => s.revocationNoticeOpen);
+  const dismissRevocationNotice = useLicenseStore((s) => s.dismissRevocationNotice);
   const fetchLicense = useLicenseStore((s) => s.fetch);
+  const { t } = useTranslation();
+  const navigate = useNavigate();
   // Re-render layout when country changes so amounts and icons update everywhere.
   useCountryStore((s) => s.countryId);
 
@@ -117,7 +126,7 @@ const ProtectedRoute: React.FC = () => {
   }
 
   // Hard lockout: no license, invalid key, or past grace period
-  if (HARD_LOCKOUT_STATES.includes(status.state)) {
+  if (HARD_LOCKOUT_STATES.includes(status.state) && !revocationNoticeOpen) {
     return <Navigate to="/activate" replace />;
   }
 
@@ -131,8 +140,41 @@ const ProtectedRoute: React.FC = () => {
     return <Navigate to={getDefaultRouteForUser(currentUser)} replace />;
   }
 
+  const acknowledgeRevocation = () => {
+    dismissRevocationNotice();
+    useLicenseStore.getState().markUnlicensed();
+    logout();
+    navigate('/activate', { replace: true });
+  };
+
   return (
     <div className="flex h-screen overflow-hidden">
+      {revocationNoticeOpen && (
+        <Modal
+          isOpen
+          onClose={acknowledgeRevocation}
+          title={t('activate.licenseCancelledTitle', { defaultValue: 'License Cancelled' })}
+          size="sm"
+          closeOnOverlay={false}
+          dismissible={false}
+          footer={
+            <Button variant="primary" size="md" fullWidth onClick={acknowledgeRevocation}>
+              {t('numpad.ok', { defaultValue: 'OK' })}
+            </Button>
+          }
+        >
+          <div className="flex flex-col items-center gap-4 py-2 text-center">
+            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-400">
+              <ShieldX size={44} strokeWidth={1.7} aria-hidden="true" />
+            </div>
+            <p role="alert" className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+              {t('activate.licenseCancelled', {
+                defaultValue: 'Your license has been cancelled. Please contact your vendor.',
+              })}
+            </p>
+          </div>
+        </Modal>
+      )}
       <TaxRegionSettingsSync />
       {isTourOpen && (
         <Suspense fallback={null}>

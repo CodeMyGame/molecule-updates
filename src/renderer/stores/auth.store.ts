@@ -16,7 +16,7 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
 
-  login: (pin: string) => Promise<void>;
+  login: (pin: string) => Promise<boolean>;
   logout: () => void;
   getCurrentUser: () => Staff | null;
 }
@@ -56,6 +56,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isAuthenticated: true,
         isLoading: false,
       });
+      return user.licenseCancelled === true;
     } catch (error) {
       set({ isLoading: false });
       throw error;
