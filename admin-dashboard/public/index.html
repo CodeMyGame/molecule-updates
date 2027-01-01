@@ -30,7 +30,7 @@
     .license-section { margin-top: 3rem; scroll-margin-top: 6rem; }
     .license-toolbar { display: flex; align-items: center; gap: 1rem; margin: 1rem 0; }
     .license-table-wrap { overflow-x: auto; border-radius: var(--radius-lg); }
-    .license-table { width: 100%; min-width: 920px; border-collapse: collapse; }
+    .license-table { width: 100%; min-width: 1080px; border-collapse: collapse; }
     .license-table th, .license-table td { padding: .8rem; border-bottom: 1px solid var(--separator); text-align: left; vertical-align: top; }
     .license-table th { color: var(--text-secondary); font-size: 12px; font-weight: 600; white-space: nowrap; }
     .license-table td { font-size: 13px; }
@@ -255,7 +255,7 @@
           <div>
             <p class="eyebrow">MASTER ADMIN <span aria-hidden="true">/</span> LICENSING</p>
             <h2 id="licensesHeading" class="large-title">Licenses</h2>
-            <p class="page-sub">Review license records and update cancellation or activation state. Setting <code>isUsed</code> to No makes a key available for activation again.</p>
+            <p class="page-sub">Review license records, add a restaurant name, and update cancellation or activation state. Setting <code>isUsed</code> to No makes a key available for activation again.</p>
           </div>
           <p id="licenseConnectionText" class="overview-note" role="status">Waiting for license records…</p>
         </div>
@@ -303,6 +303,7 @@
             <thead>
               <tr>
                 <th scope="col">License key</th>
+                <th scope="col">Restaurant name</th>
                 <th scope="col">Tier</th>
                 <th scope="col">Expiry</th>
                 <th scope="col">Status</th>
@@ -313,7 +314,7 @@
               </tr>
             </thead>
             <tbody id="licenseTableBody">
-              <tr><td colspan="8">Loading licenses…</td></tr>
+              <tr><td colspan="9">Loading licenses…</td></tr>
             </tbody>
           </table>
         </div>
@@ -626,7 +627,7 @@
       }).sort((a, b) => String(a.key).localeCompare(String(b.key)));
 
       if (list.length === 0) {
-        $('licenseTableBody').innerHTML = `<tr><td colspan="8">${licenses.length ? 'No licenses match your search or filter.' : 'No license records found.'}</td></tr>`;
+        $('licenseTableBody').innerHTML = `<tr><td colspan="9">${licenses.length ? 'No licenses match your search or filter.' : 'No license records found.'}</td></tr>`;
         return;
       }
 
@@ -648,6 +649,10 @@
         return `
           <tr data-license-row="${escapeHtml(license.key)}">
             <td><code>${escapeHtml(license.key)}</code></td>
+            <td>
+              <label class="sr-only" for="license-name-${escapeHtml(license.key)}">Restaurant name for ${escapeHtml(license.key)}</label>
+              <input id="license-name-${escapeHtml(license.key)}" class="field license-control" data-license-name maxlength="120" value="${escapeHtml(license.restaurantName || '')}" placeholder="Add restaurant name">
+            </td>
             <td>${escapeHtml(license.tier ?? 'Not set')}</td>
             <td>${escapeHtml(license.expiryDate ? formatExpiryDate(license.expiryDate) : 'Not set')}</td>
             <td>
@@ -691,6 +696,7 @@
 
       const status = row.querySelector('[data-license-status]').value;
       const isUsed = row.querySelector('[data-license-used]').value === 'true';
+      const restaurantName = row.querySelector('[data-license-name]').value.trim();
       if (status === 'cancel' && !isCancelledLicense(license.status)) {
         const confirmed = await showAppConfirm(
           `Cancel license ${licenseKey}? The POS will block this license on the next online login.`,
@@ -704,6 +710,7 @@
       $('licenseNotice').classList.add('hidden');
       try {
         await updateDoc(doc(db, 'licenses', licenseKey), {
+          restaurantName,
           status,
           isUsed,
           updatedAt: serverTimestamp(),
