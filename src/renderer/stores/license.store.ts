@@ -5,14 +5,18 @@ import type { LicenseStatus } from '../../shared/types/license.types';
 interface LicenseState {
   status: LicenseStatus | null;
   isLoading: boolean;
+  revocationNoticeOpen: boolean;
   fetch: () => Promise<void>;
   activate: (key: string) => Promise<LicenseStatus>;
   markUnlicensed: () => void;
+  showRevocationNotice: () => void;
+  dismissRevocationNotice: () => void;
 }
 
 export const useLicenseStore = create<LicenseState>((set, get) => ({
   status: null,
   isLoading: false,
+  revocationNoticeOpen: false,
 
   fetch: async () => {
     if (get().status === null) {
@@ -33,4 +37,6 @@ export const useLicenseStore = create<LicenseState>((set, get) => ({
   },
 
   markUnlicensed: () => set({ status: { state: 'unlicensed' }, isLoading: false }),
+  showRevocationNotice: () => set({ revocationNoticeOpen: true }),
+  dismissRevocationNotice: () => set({ revocationNoticeOpen: false }),
 }));
