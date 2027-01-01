@@ -45,15 +45,22 @@ service cloud.firestore {
       allow read: if true;
       allow create: if request.resource.data.isUsed == true
                     && (!('status' in request.resource.data) || request.resource.data.status == 'active');
-      allow update: if resource.data.isUsed == false
-                    && (!('status' in resource.data)
-                        || (resource.data.status != 'cancel'
-                            && resource.data.status != 'cancelled'
-                            && resource.data.status != 'canceled'))
-                    && request.resource.data.isUsed == true
-                    && (!('status' in request.resource.data) || request.resource.data.status == 'active')
-                    && request.resource.data.tier == resource.data.tier
-                    && request.resource.data.expiryDate == resource.data.expiryDate;
+      allow update: if (
+                      isAdmin()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isUsed', 'updatedAt'])
+                      && request.resource.data.status in ['active', 'cancel']
+                      && request.resource.data.isUsed is bool
+                    ) || (
+                      resource.data.isUsed == false
+                      && (!('status' in resource.data)
+                          || (resource.data.status != 'cancel'
+                              && resource.data.status != 'cancelled'
+                              && resource.data.status != 'canceled'))
+                      && request.resource.data.isUsed == true
+                      && (!('status' in request.resource.data) || request.resource.data.status == 'active')
+                      && request.resource.data.tier == resource.data.tier
+                      && request.resource.data.expiryDate == resource.data.expiryDate
+                    );
     }
 
     // Public QR digital menus for customers (read-only for guests on table QR scan)
