@@ -384,6 +384,7 @@ export function seedDatabase(db: Database.Database): void {
     insertSetting.run('bill_font_size', 'small', 'billing');
     insertSetting.run('kot_font_size', 'small', 'billing');
     insertSetting.run('bill_center_print', 'true', 'billing');
+    insertSetting.run('auto_print_without_preview', 'false', 'billing');
     insertSetting.run('kot_count_mode', 'daily', 'billing');
     insertSetting.run('dynamic_qr_bill', 'false', 'billing');
     insertSetting.run('upi_id', '', 'billing');

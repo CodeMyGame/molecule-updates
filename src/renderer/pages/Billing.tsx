@@ -1661,7 +1661,10 @@ const Billing: React.FC = () => {
         if (printBill) {
           setPostPaymentOrderId(orderId);
           setBillPreviewPostPayment(true);
-          setBillPreviewAutoPrint(settings.auto_print_bill === 'true');
+          setBillPreviewAutoPrint(
+            settings.auto_print_bill === 'true' &&
+            settings.auto_print_without_preview === 'true'
+          );
           setShowBillPreview(true);
           // cart cleared when bill preview closes
         } else {
