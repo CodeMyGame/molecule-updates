@@ -408,7 +408,8 @@
         tab.tabIndex = selected ? 0 : -1;
         $(tab.getAttribute('aria-controls')).hidden = !selected;
       });
-      if (focus) selectedTab.focus();
+      window.scrollTo(0, 0);
+      if (focus) selectedTab.focus({ preventScroll: true });
     }
 
     dashboardTabs.forEach((tab) => {
@@ -527,6 +528,7 @@
       $('loginView').classList.add('hidden');
       $('loginView').classList.remove('flex');
       $('dashView').classList.remove('hidden');
+      window.scrollTo(0, 0);
     }
 
     // ── Authentication ──
