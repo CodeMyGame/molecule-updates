@@ -18,9 +18,39 @@ interface BillPreviewProps {
   isOpen: boolean;
   onClose: () => void;
   orderId?: number | null;
+  savedOrder?: SavedBillOrder;
   customerPhone?: string;
   coinInfo?: { earned: number; redeemed: number };
   autoPrint?: boolean;
+}
+
+interface SavedBillOrder {
+  id: number;
+  orderNumber?: string | number;
+  orderType?: string;
+  tableId?: number;
+  tableName?: string;
+  parcelName?: string;
+  parcelNumber?: number;
+  staffName?: string;
+  createdAt?: string;
+  subtotal?: number;
+  discountAmount?: number;
+  discountType?: string;
+  discountValue?: number;
+  roundOff?: number;
+  grandTotal?: number;
+  items?: Array<{
+    name: string;
+    variationName?: string;
+    quantity: number;
+    unitPrice?: number;
+    unit_price?: number;
+    taxRate?: number;
+    taxAmount?: number;
+    notes?: string;
+    addons?: Array<{ id?: number; name: string }>;
+  }>;
 }
 
 interface RestaurantInfo {
@@ -66,9 +96,23 @@ function formatRupees(paise: number): string {
   return rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function getSavedOrderTaxBreakdown(order: SavedBillOrder) {
+  const taxByRate = new Map<number, number>();
+  for (const item of order.items ?? []) {
+    const taxAmount = item.taxAmount ?? 0;
+    if (!item.taxRate || taxAmount === 0) continue;
+    taxByRate.set(item.taxRate, (taxByRate.get(item.taxRate) ?? 0) + taxAmount);
+  }
+
+  return Array.from(taxByRate, ([rate, total]) => {
+    const cgst = Math.round(total / 2);
+    return { rate, taxableAmount: 0, cgst, sgst: total - cgst, total };
+  }).sort((a, b) => a.rate - b.rate);
+}
+
 // ── component ─────────────────────────────────────────────────────────────────
 
-const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, customerPhone, coinInfo, autoPrint = false }) => {
+const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, savedOrder, customerPhone, coinInfo, autoPrint = false }) => {
   const { t } = useTranslation();
   const taxTerms = useTaxTerminology();
   const cart = useBillingStore((s) => s.cart);
@@ -84,6 +128,20 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
   const getGrandTotal = useBillingStore((s) => s.getGrandTotal);
   const currentUser = useAuthStore((s) => s.currentUser);
   const { getName } = useMenuTranslations(cart.map((i) => i.menuItem));
+  const billOrderType = savedOrder ? savedOrder.orderType ?? 'dine_in' : orderType;
+  const billParcelName = savedOrder ? savedOrder.parcelName ?? null : parcelName;
+  const billParcelNumber = savedOrder ? savedOrder.parcelNumber ?? null : parcelNumber;
+  const billDiscount = savedOrder
+    ? savedOrder.discountAmount
+      ? {
+          type: savedOrder.discountType === 'percentage' || savedOrder.discountType === 'percent' ? 'percent' as const : 'flat' as const,
+          value: savedOrder.discountValue ?? 0,
+        }
+      : null
+    : discount;
+  const billOrderNumber = savedOrder?.orderNumber ?? orderId;
+  const formattedOrderNumber = billOrderNumber ? String(billOrderNumber).padStart(3, '0') : undefined;
+  const cashierName = savedOrder ? savedOrder.staffName : currentUser?.name;
 
   const [restaurant, setRestaurant] = useState<RestaurantInfo>({ name: t('bill.defaultRestaurantName'), address: '', gstin: '', fssai: '', phone: '' });
   const [tableName, setTableName] = useState<string | null>(null);
@@ -118,7 +176,10 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
       .catch(() => setLogoDataUrl(null));
 
     let tablePromise: Promise<unknown>;
-    if (orderType === 'dine_in' && selectedTableId) {
+    if (savedOrder) {
+      setTableName(savedOrder.tableName ?? null);
+      tablePromise = Promise.resolve();
+    } else if (orderType === 'dine_in' && selectedTableId) {
       tablePromise = ipc<Array<{ id: number; name: string }>>(window.electronAPI.tables.getAll())
         .then((list) => setTableName(list?.find((tb) => tb.id === selectedTableId)?.name ?? null))
         .catch(() => setTableName(null));
@@ -128,7 +189,10 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
     }
 
     let orderPromise: Promise<unknown>;
-    if (orderId && window.electronAPI?.orders?.getById) {
+    if (savedOrder) {
+      setBillTimestamp(savedOrder.createdAt || new Date().toISOString());
+      orderPromise = Promise.resolve();
+    } else if (orderId && window.electronAPI?.orders?.getById) {
       orderPromise = ipc<{ createdAt?: string }>(window.electronAPI.orders.getById(orderId))
         .then((ord) => setBillTimestamp(ord?.createdAt || new Date().toISOString()))
         .catch(() => setBillTimestamp(new Date().toISOString()));
@@ -161,16 +225,20 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
     }).catch(() => {});
     Promise.all([restaurantPromise, tablePromise, orderPromise, printSettingsPromise])
       .then(() => setPrintDataReady(true));
-  }, [isOpen, orderId, orderType, selectedTableId]);
+  }, [isOpen, orderId, orderType, selectedTableId, savedOrder]);
 
   // Display value for the table field: only for dine_in, prefer table name, fall back to id.
-  const tableDisplay = orderType === 'dine_in' ? (tableName ?? (selectedTableId != null ? `#${selectedTableId}` : null)) : null;
+  const tableDisplay = billOrderType === 'dine_in'
+    ? (savedOrder
+        ? (savedOrder.tableName ?? (savedOrder.tableId != null ? `#${savedOrder.tableId}` : null))
+        : (tableName ?? (selectedTableId != null ? `#${selectedTableId}` : null)))
+    : null;
 
-  const subtotal = getSubtotal();
-  const discountAmount = getDiscountAmount();
-  const taxBreakdown = getTaxBreakdown();
-  const roundOff = getRoundOff();
-  const grandTotal = getGrandTotal();
+  const subtotal = savedOrder ? savedOrder.subtotal ?? 0 : getSubtotal();
+  const discountAmount = savedOrder ? savedOrder.discountAmount ?? 0 : getDiscountAmount();
+  const taxBreakdown = savedOrder ? getSavedOrderTaxBreakdown(savedOrder) : getTaxBreakdown();
+  const roundOff = savedOrder ? savedOrder.roundOff ?? 0 : getRoundOff();
+  const grandTotal = savedOrder ? savedOrder.grandTotal ?? 0 : getGrandTotal();
 
   const effectiveUpiId = (upiId || (restaurant.phone ? `${restaurant.phone}@upi` : '')).trim();
   const effectivePayeeName = upiPayeeName || restaurant.name || 'Restaurant';
@@ -185,7 +253,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
       payeeName: effectivePayeeName,
       restaurantName: restaurant.name,
       amount: grandTotal / 100,
-      orderNo: orderId ? String(orderId).padStart(3, '0') : undefined,
+      orderNo: formattedOrderNumber,
     });
     try {
       const dataUri = renderQrDataUri(upiUrl, qrStyle);
@@ -193,7 +261,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
     } catch {
       setPreviewQrDataUrl(null);
     }
-  }, [dynamicQrEnabled, effectiveUpiId, effectivePayeeName, grandTotal, orderId, qrStyle]);
+  }, [dynamicQrEnabled, effectiveUpiId, effectivePayeeName, grandTotal, formattedOrderNumber, qrStyle]);
   const now = billTimestamp;
 
   const orderTypeLabels: Record<string, string> = {
@@ -203,10 +271,35 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
   };
 
   // ── group cart items ────────────────────────────────────────────────────────
-  type BillGroup = { item: typeof cart[number]; quantity: number; total: number };
+  type BillGroup = { name: string; quantity: number; total: number; addons: string[]; note?: string };
   const billGroups = useMemo<BillGroup[]>(() => {
     const groups: BillGroup[] = [];
     const groupMap = new Map<string, BillGroup>();
+    if (savedOrder) {
+      for (const item of savedOrder.items ?? []) {
+        const unitPrice = item.unitPrice ?? item.unit_price ?? 0;
+        const addons = item.addons ?? [];
+        const addonKey = addons.map((addon) => addon.id ?? addon.name).sort().join(',');
+        const key = `${item.name}|${item.variationName ?? ''}|${addonKey}|${item.notes ?? ''}`;
+        const existing = groupMap.get(key);
+        if (existing) {
+          existing.quantity += item.quantity;
+          existing.total += unitPrice * item.quantity;
+        } else {
+          const group = {
+            name: item.variationName ? `${item.name} (${item.variationName})` : item.name,
+            quantity: item.quantity,
+            total: unitPrice * item.quantity,
+            addons: addons.map((addon) => addon.name),
+            note: item.notes || undefined,
+          };
+          groupMap.set(key, group);
+          groups.push(group);
+        }
+      }
+      return groups;
+    }
+
     for (const item of cart) {
       const addonKey = item.addons.length > 0 ? [...item.addons.map((a) => a.id)].sort((a, b) => a - b).join(',') : '';
       const noteKey = (item.notes ?? '').trim();
@@ -218,13 +311,20 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
         existing.quantity += item.quantity;
         existing.total += item.total;
       } else {
-        const g: BillGroup = { item, quantity: item.quantity, total: item.total };
+        const translatedName = getName(item.menuItem);
+        const g: BillGroup = {
+          name: item.variation ? `${translatedName} (${item.variation.name})` : translatedName,
+          quantity: item.quantity,
+          total: item.total,
+          addons: item.addons.map((addon) => addon.name),
+          note: item.notes || undefined,
+        };
         groupMap.set(key, g);
         groups.push(g);
       }
     }
     return groups;
-  }, [cart]);
+  }, [cart, getName, savedOrder]);
 
   // ── labels + model shared with the raster renderer and styled preview ──────────
   const billLabels = (): Record<string, string> => ({
@@ -254,32 +354,30 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
     phone: restaurant.phone || undefined,
     gstin: restaurant.gstin || undefined,
     fssai: restaurant.fssai || undefined,
-    orderNo: orderId ? String(orderId).padStart(3, '0') : undefined,
+    orderNo: formattedOrderNumber,
     date: formatDateTime(now),
-    type: orderTypeLabels[orderType] ?? orderType,
-    table: (orderType === 'dine_in' && tableDisplay)
+    type: orderTypeLabels[billOrderType] ?? billOrderType,
+    table: (billOrderType === 'dine_in' && tableDisplay)
       ? tableDisplay
-      : (orderType === 'takeaway')
-      ? (parcelNumber
-          ? (parcelName ? `Parcel #${parcelNumber} (${parcelName})` : `Parcel #${parcelNumber}`)
-          : (parcelName || undefined))
+      : (billOrderType === 'takeaway')
+      ? (billParcelNumber
+          ? (billParcelName ? `Parcel #${billParcelNumber} (${billParcelName})` : `Parcel #${billParcelNumber}`)
+          : (billParcelName || undefined))
       : undefined,
-    cashier: currentUser ? currentUser.name : undefined,
+    cashier: cashierName,
     itemStyle: billItemStyle as ReceiptItemStyle,
     items: billGroups.map((g) => {
-      const translatedName = getName(g.item.menuItem);
-      const name = g.item.variation ? `${translatedName} (${g.item.variation.name})` : translatedName;
       return {
-        name,
+        name: g.name,
         qty: g.quantity,
         totalStr: formatRupees(g.total),
-        addons: g.item.addons.map((a) => a.name),
-        note: g.item.notes || undefined,
+        addons: g.addons,
+        note: g.note,
       };
     }),
     subtotalStr: formatRupees(subtotal),
     discount: discountAmount > 0
-      ? { percentSuffix: discount?.type === 'percent' ? `${discount.value}%` : undefined, valueStr: `- ${formatRupees(discountAmount)}` }
+      ? { percentSuffix: billDiscount?.type === 'percent' ? `${billDiscount.value}%` : undefined, valueStr: `- ${formatRupees(discountAmount)}` }
       : undefined,
     taxes: taxBreakdown
       .filter((tx) => !(tx.cgst === 0 && tx.sgst === 0))
@@ -319,11 +417,11 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
     if (restaurant.gstin) lines.push(centerText(`${taxTerms.businessTaxId}: ${restaurant.gstin}`, W));
     if (restaurant.fssai) lines.push(centerText(`${taxTerms.foodLicense}: ${restaurant.fssai}`, W));
     lines.push(divider('=', W));
-    if (orderId) lines.push(padLine(t('bill.orderNo'), String(orderId).padStart(3, '0'), W));
+    if (formattedOrderNumber) lines.push(padLine(t('bill.orderNo'), formattedOrderNumber, W));
     lines.push(padLine(t('bill.date'), formatDateTime(now), W));
-    lines.push(padLine(t('bill.type'), orderTypeLabels[orderType] ?? orderType, W));
-    if (orderType === 'dine_in' && tableDisplay) lines.push(padLine(t('bill.table'), tableDisplay, W));
-    if (currentUser) lines.push(padLine(t('bill.cashier'), currentUser.name, W));
+    lines.push(padLine(t('bill.type'), orderTypeLabels[billOrderType] ?? billOrderType, W));
+    if (billOrderType === 'dine_in' && tableDisplay) lines.push(padLine(t('bill.table'), tableDisplay, W));
+    if (cashierName) lines.push(padLine(t('bill.cashier'), cashierName, W));
     lines.push(divider('-', W));
     if (billItemStyle === 'qty_x_name' || billItemStyle === 'qty_name') {
       lines.push(padLine(t('bill.item'), t('bill.amount'), W));
@@ -333,8 +431,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
     lines.push(divider('-', W));
 
     billGroups.forEach((group, idx) => {
-      const translatedName = getName(group.item.menuItem);
-      const name = group.item.variation ? `${translatedName} (${group.item.variation.name})` : translatedName;
+      const name = group.name;
       const totalStr = formatRupees(group.total).padStart(10, ' ');
       switch (billItemStyle) {
         case 'qty_x_name': {
@@ -375,14 +472,14 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
           break;
         }
       }
-      for (const addon of group.item.addons) lines.push(`  + ${addon.name}`);
-      if (group.item.notes) lines.push(`  * ${group.item.notes}`);
+      for (const addon of group.addons) lines.push(`  + ${addon}`);
+      if (group.note) lines.push(`  * ${group.note}`);
     });
 
     lines.push(divider('-', W));
     lines.push(padLine(t('bill.subtotal'), formatRupees(subtotal), W));
     if (discountAmount > 0) {
-      const discLabel = discount?.type === 'percent' ? `${t('bill.discount')} (${discount.value}%)` : t('bill.discount');
+      const discLabel = billDiscount?.type === 'percent' ? `${t('bill.discount')} (${billDiscount.value}%)` : t('bill.discount');
       lines.push(padLine(discLabel, `- ${formatRupees(discountAmount)}`, W));
     }
     for (const tax of taxBreakdown) {
@@ -413,14 +510,14 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
         payeeName: effectivePayeeName,
         restaurantName: restaurant.name,
         amount: grandTotal / 100,
-        orderNo: orderId ? String(orderId).padStart(3, '0') : undefined,
+        orderNo: formattedOrderNumber,
       }) : undefined;
 
       const qrPayload = (dynamicQrEnabled && qrUrl) ? {
         upiUrl: qrUrl,
         amount: grandTotal / 100,
         amountStr: formatRupees(grandTotal),
-        orderNo: orderId ? String(orderId).padStart(3, '0') : undefined,
+        orderNo: formattedOrderNumber,
         upiId: effectiveUpiId,
         style: qrStyle,
       } : undefined;
@@ -623,11 +720,11 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
 
           {/* Order info */}
           <div className="px-5 py-3 border-b border-dashed border-gray-300 space-y-0.5">
-            {orderId && <Row label={t('bill.orderNo')} value={`#${String(orderId).padStart(3, '0')}`} />}
+            {formattedOrderNumber && <Row label={t('bill.orderNo')} value={`#${formattedOrderNumber}`} />}
             <Row label={t('bill.date')} value={formatDateTime(now)} />
-            <Row label={t('bill.type')} value={orderTypeLabels[orderType] ?? orderType} />
-            {orderType === 'dine_in' && tableDisplay && <Row label={t('bill.table')} value={tableDisplay} />}
-            {currentUser && <Row label={t('bill.cashier')} value={currentUser.name} />}
+            <Row label={t('bill.type')} value={orderTypeLabels[billOrderType] ?? billOrderType} />
+            {billOrderType === 'dine_in' && tableDisplay && <Row label={t('bill.table')} value={tableDisplay} />}
+            {cashierName && <Row label={t('bill.cashier')} value={cashierName} />}
           </div>
 
           {/* Items */}
@@ -638,18 +735,14 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
             </div>
             <div className="space-y-2">
               {billGroups.map((group, idx) => {
-                const translatedName = getName(group.item.menuItem);
-                const name = group.item.variation
-                  ? `${translatedName} (${group.item.variation.name})`
-                  : translatedName;
                 return (
                   <BillItemRow
                     key={idx}
-                    name={name}
+                    name={group.name}
                     qty={group.quantity}
                     totalStr={formatRupees(group.total)}
-                    addons={group.item.addons.map((a) => a.name)}
-                    note={group.item.notes || undefined}
+                    addons={group.addons}
+                    note={group.note}
                     idx={idx}
                   />
                 );
@@ -662,7 +755,7 @@ const BillPreview: React.FC<BillPreviewProps> = ({ isOpen, onClose, orderId, cus
             <Row label={t('bill.subtotal')} value={formatRupees(subtotal)} />
             {discountAmount > 0 && (
               <Row
-                label={discount?.type === 'percent' ? `${t('bill.discount')} (${discount.value}%)` : t('bill.discount')}
+                label={billDiscount?.type === 'percent' ? `${t('bill.discount')} (${billDiscount.value}%)` : t('bill.discount')}
                 value={`- ${formatRupees(discountAmount)}`}
               />
             )}
