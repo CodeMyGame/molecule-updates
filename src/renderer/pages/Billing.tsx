@@ -181,7 +181,12 @@ const Billing: React.FC = () => {
   const taxTerms = useTaxTerminology();
 
   useEffect(() => {
-    void fetchSettings(['default_tax_rate', 'show_menu_prices', 'show_active_orders_header']);
+    void fetchSettings([
+      'default_tax_rate',
+      'show_menu_prices',
+      'show_active_orders_header',
+      'auto_print_without_preview',
+    ]);
   }, [fetchSettings]);
 
   const orderType = useBillingStore((s) => s.orderType);
@@ -1661,10 +1666,7 @@ const Billing: React.FC = () => {
         if (printBill) {
           setPostPaymentOrderId(orderId);
           setBillPreviewPostPayment(true);
-          setBillPreviewAutoPrint(
-            settings.auto_print_bill === 'true' &&
-            settings.auto_print_without_preview === 'true'
-          );
+          setBillPreviewAutoPrint(settings.auto_print_without_preview === 'true');
           setShowBillPreview(true);
           // cart cleared when bill preview closes
         } else {
