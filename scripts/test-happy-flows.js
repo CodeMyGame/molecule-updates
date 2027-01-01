@@ -22,7 +22,7 @@
  */
 
 const Database = require('better-sqlite3');
-const { createHmac, timingSafeEqual } = require('crypto');
+const { createHmac, randomBytes, timingSafeEqual } = require('crypto');
 const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs');
@@ -82,7 +82,7 @@ function assertEqual(actual, expected, message) {
 // Base32 & Cryptographic License Helpers
 // -------------------------------------------------------------
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const HMAC_SECRET = 'R3s7aUr4nt-P0S-L1c3ns3-S3cr3t-K3y-2024';
+const HMAC_SECRET = randomBytes(32).toString('hex');
 
 function base32Encode(buf) {
   let result = '';

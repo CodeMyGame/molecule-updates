@@ -13,7 +13,7 @@ export const HMAC_SECRET =
   (typeof import.meta !== 'undefined' && (import.meta as any).env && (import.meta as any).env.MAIN_VITE_HMAC_SECRET) ||
   process.env.MAIN_VITE_HMAC_SECRET ||
   process.env.HMAC_SECRET ||
-  'R3s7aUr4nt-P0S-L1c3ns3-S3cr3t-K3y-2024';
+  '';
 // ──────────────────────────────────────────────────────────────────────────────
 
 // TEST MODE: Set to true to use minutes instead of days (for testing 5-minute expiry)
@@ -253,6 +253,10 @@ export function parseAndValidateKey(rawKey: string): ParseResult {
 
   const expiryDayNum = bytes.readUInt32BE(2);
   const givenSig = bytes.subarray(6, 9);
+
+  if (!HMAC_SECRET) {
+    return { valid: false, reason: 'License verification is not configured' };
+  }
 
   // Recompute HMAC over bytes 0–5 and compare first 3 bytes
   const hmac = createHmac('sha256', HMAC_SECRET);
