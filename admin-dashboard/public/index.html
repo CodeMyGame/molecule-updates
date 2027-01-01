@@ -27,7 +27,7 @@
   <style>
     #appConfirmDialog { width: min(92vw, 28rem); padding: 1.5rem; color: var(--text); background: var(--glass-bg-solid); border: 1px solid var(--glass-hairline); border-radius: 1rem; box-shadow: 0 24px 80px rgba(0,0,0,.3); }
     #appConfirmDialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(4px); }
-    .license-section { margin-top: 3rem; scroll-margin-top: 6rem; }
+    .license-section { scroll-margin-top: 6rem; }
     .license-toolbar { display: flex; align-items: center; gap: 1rem; margin: 1rem 0; }
     .license-table-wrap { overflow-x: auto; border-radius: var(--radius-lg); }
     .license-table { width: 100%; min-width: 1080px; border-collapse: collapse; }
@@ -36,6 +36,7 @@
     .license-table td { font-size: 13px; }
     .license-table code { overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 12px; }
     .license-control { width: 100%; min-width: 110px; min-height: 38px; padding: 0 .65rem; font-size: 14px; }
+    .license-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; }
     .license-details { max-width: 240px; }
     .license-details summary { cursor: pointer; color: var(--accent-text); }
     .license-details dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem .5rem; margin: .5rem 0 0; overflow-wrap: anywhere; }
@@ -46,6 +47,13 @@
     .license-expiry small { font-size: 11px; }
     .license-expiry-expired { color: var(--red); font-weight: 600; }
     .license-expiry-expiring { color: var(--amber); font-weight: 600; }
+    .dashboard-tabs { display: flex; gap: .25rem; }
+    .dashboard-tabs .nav-link { flex: 1; justify-content: center; border: 0; background: transparent; cursor: pointer; white-space: nowrap; }
+    .dashboard-tabs .nav-link[aria-selected="true"] { background: var(--fill); }
+    .admin-tab-panel[hidden] { display: none !important; }
+    @media (max-width: 900px) {
+      .nav-menu .dashboard-tabs { width: 100%; }
+    }
     @media (max-width: 700px) {
       .license-toolbar { align-items: stretch; flex-direction: column; }
       .license-toolbar .search { flex: 0 0 auto; width: 100%; }
@@ -133,8 +141,10 @@
 
         <div class="nav-actions">
           <nav id="navMenu" class="nav-menu" aria-label="Dashboard navigation">
-            <a class="nav-link" href="#restaurantsSection">Restaurants</a>
-            <a class="nav-link" href="#licensesSection">Licenses</a>
+            <div id="dashboardTabs" class="dashboard-tabs" role="tablist" aria-label="Dashboard pages">
+              <button id="restaurantsTab" class="nav-link" type="button" role="tab" aria-selected="true" aria-controls="restaurantsPage" tabindex="0">Restaurants</button>
+              <button id="licensesTab" class="nav-link" type="button" role="tab" aria-selected="false" aria-controls="licensesSection" tabindex="-1">Licenses</button>
+            </div>
             <div class="account-pill" title="Signed in account">
               <span class="avatar" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>
@@ -169,6 +179,7 @@
     <!-- Main Container -->
     <main class="page">
 
+      <section id="restaurantsPage" class="admin-tab-panel" role="tabpanel" aria-labelledby="restaurantsTab">
       <div class="page-head">
         <div>
           <p class="eyebrow">MASTER ADMIN <span aria-hidden="true">/</span> OVERVIEW</p>
@@ -270,13 +281,14 @@
         <h3>No Restaurants Found</h3>
         <p>No restaurants match your active search or filter criteria.</p>
       </div>
+      </section>
 
-      <section id="licensesSection" class="license-section" aria-labelledby="licensesHeading">
+      <section id="licensesSection" class="license-section admin-tab-panel" role="tabpanel" aria-labelledby="licensesTab" hidden>
         <div class="page-head">
           <div>
             <p class="eyebrow">MASTER ADMIN <span aria-hidden="true">/</span> LICENSING</p>
             <h2 id="licensesHeading" class="large-title">Licenses</h2>
-            <p class="page-sub">Review license records, add a restaurant name, and update cancellation or activation state. Setting <code>isUsed</code> to No makes a key available for activation again.</p>
+            <p class="page-sub">Assign licenses to restaurants, update activation state, or delete a license to archive and cancel it. Archived licenses remain blocked and available for review.</p>
           </div>
           <p id="licenseConnectionText" class="overview-note" role="status">Waiting for license records…</p>
         </div>
@@ -312,6 +324,7 @@
               <option value="all">All licenses</option>
               <option value="active">Active</option>
               <option value="cancel">Cancelled</option>
+              <option value="archived">Archived</option>
             </select>
             <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
@@ -331,7 +344,7 @@
                 <th scope="col">Activated (isUsed)</th>
                 <th scope="col">Updated</th>
                 <th scope="col">All stored fields</th>
-                <th scope="col"><span class="sr-only">Save changes</span></th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody id="licenseTableBody">
@@ -386,6 +399,32 @@
     const navMenu = $('navMenu');
     const menuToggle = $('menuToggle');
     const menuScrim = $('menuScrim');
+    const dashboardTabs = [...$('dashboardTabs').querySelectorAll('[role="tab"]')];
+
+    function selectDashboardTab(selectedTab, focus = false) {
+      dashboardTabs.forEach((tab) => {
+        const selected = tab === selectedTab;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        $(tab.getAttribute('aria-controls')).hidden = !selected;
+      });
+      if (focus) selectedTab.focus();
+    }
+
+    dashboardTabs.forEach((tab) => {
+      tab.addEventListener('click', () => selectDashboardTab(tab));
+    });
+    $('dashboardTabs').addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const currentIndex = dashboardTabs.indexOf(document.activeElement);
+      const nextIndex = event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? dashboardTabs.length - 1
+          : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + dashboardTabs.length) % dashboardTabs.length;
+      selectDashboardTab(dashboardTabs[nextIndex], true);
+    });
 
     function setMenuOpen(open, restoreFocus = false) {
       navMenu.classList.toggle('is-open', open);
@@ -393,7 +432,7 @@
       menuToggle.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
       menuScrim.hidden = !open;
       if (open) {
-        requestAnimationFrame(() => navMenu.querySelector('a, button')?.focus());
+        requestAnimationFrame(() => navMenu.querySelector('[role="tab"][aria-selected="true"]')?.focus());
       } else if (restoreFocus) {
         menuToggle.focus();
       }
@@ -405,7 +444,9 @@
     menuScrim.addEventListener('click', () => setMenuOpen(false, true));
     navMenu.addEventListener('click', (event) => {
       const target = event.target.closest('a, button');
-      if (target && target.id !== 'signOutBtn') setMenuOpen(false, true);
+      if (target && target.id !== 'signOutBtn' && menuToggle.getAttribute('aria-expanded') === 'true') {
+        setMenuOpen(false, true);
+      }
     });
     navMenu.addEventListener('keydown', (event) => {
       if (event.key !== 'Tab') return;
@@ -594,6 +635,7 @@
         });
 
         renderGrid();
+        renderLicenses();
       }, (err) => {
         console.error('Firestore listen error:', err);
         $('connectionText').textContent = 'Sync error: ' + (err.message || 'Access denied');
@@ -605,6 +647,32 @@
 
     function isCancelledLicense(status) {
       return ['cancel', 'cancelled', 'canceled'].includes(String(status || '').toLowerCase());
+    }
+
+    function isArchivedLicense(license) {
+      return license.archived === true;
+    }
+
+    function renderRestaurantOptions(license) {
+      const restaurant = restaurants.find((entry) => (
+        (license.restaurantUid && entry.uid === license.restaurantUid)
+        || (!license.restaurantUid && license.restaurantName && entry.name === license.restaurantName)
+      ));
+      const selectedUid = restaurant?.uid ?? '';
+      const preserveCurrent = !restaurant && (license.restaurantName || license.restaurantUid);
+      const existingOption = preserveCurrent
+        ? `<option value="__existing__" selected>Current: ${escapeHtml(license.restaurantName || 'Unlisted restaurant')}</option>`
+        : '';
+      const options = [...restaurants]
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
+        .map((entry) => {
+          const name = String(entry.name || 'Unnamed restaurant');
+          const detail = entry.phone || entry.uid.slice(0, 8);
+          return `<option value="${escapeHtml(entry.uid)}" ${selectedUid === entry.uid ? 'selected' : ''}>${escapeHtml(name)} · ${escapeHtml(detail)}</option>`;
+        })
+        .join('');
+
+      return `<option value="" ${!restaurant && !preserveCurrent ? 'selected' : ''}>Select restaurant</option>${existingOption}${options}`;
     }
 
     function formatLicenseValue(value) {
@@ -634,10 +702,18 @@
       const filter = $('licenseFilter').value;
       const list = licenses.filter((license) => {
         const cancelled = isCancelledLicense(license.status);
-        if (filter !== 'all' && (filter === 'cancel') !== cancelled) return false;
+        const archived = isArchivedLicense(license);
+        if (filter === 'archived') {
+          if (!archived) return false;
+        } else {
+          if (archived) return false;
+          if (filter === 'active' && cancelled) return false;
+          if (filter === 'cancel' && !cancelled) return false;
+        }
         if (!query) return true;
         const searchable = [
           license.key,
+          license.restaurantName,
           license.tier,
           license.expiryDate,
           license.status || 'active',
@@ -662,6 +738,7 @@
             : String(license.status);
         const updatedAt = getRestaurantUpdatedAt(license.updatedAt);
         const expiryInfo = getLicenseExpiryInfo(license.expiryDate);
+        const archived = isArchivedLicense(license);
         const fields = Object.entries(license)
           .filter(([name]) => name !== 'key')
           .sort(([a], [b]) => a.localeCompare(b))
@@ -672,8 +749,10 @@
           <tr data-license-row="${escapeHtml(license.key)}">
             <td data-label="License key"><code>${escapeHtml(license.key)}</code></td>
             <td data-label="Restaurant name">
-              <label class="sr-only" for="license-name-${escapeHtml(license.key)}">Restaurant name for ${escapeHtml(license.key)}</label>
-              <input id="license-name-${escapeHtml(license.key)}" class="field license-control" data-license-name maxlength="120" value="${escapeHtml(license.restaurantName || '')}" placeholder="Add restaurant name">
+              <label class="sr-only" for="license-restaurant-${escapeHtml(license.key)}">Restaurant for ${escapeHtml(license.key)}</label>
+              <select id="license-restaurant-${escapeHtml(license.key)}" class="field license-control" data-license-restaurant ${archived ? 'disabled' : ''}>
+                ${renderRestaurantOptions(license)}
+              </select>
             </td>
             <td data-label="Tier">${escapeHtml(license.tier ?? 'Not set')}</td>
             <td data-label="Expiry">
@@ -684,7 +763,7 @@
             </td>
             <td data-label="Status">
               <label class="sr-only" for="license-status-${escapeHtml(license.key)}">Status for ${escapeHtml(license.key)}</label>
-              <select id="license-status-${escapeHtml(license.key)}" class="field license-control" data-license-status>
+              <select id="license-status-${escapeHtml(license.key)}" class="field license-control" data-license-status ${archived ? 'disabled' : ''}>
                 <option value="active" ${statusValue === 'active' ? 'selected' : ''}>Active</option>
                 <option value="cancel" ${statusValue === 'cancel' ? 'selected' : ''}>Cancelled</option>
               </select>
@@ -692,7 +771,7 @@
             </td>
             <td data-label="Activated (isUsed)">
               <label class="sr-only" for="license-used-${escapeHtml(license.key)}">Activated (isUsed) for ${escapeHtml(license.key)}</label>
-              <select id="license-used-${escapeHtml(license.key)}" class="field license-control" data-license-used>
+              <select id="license-used-${escapeHtml(license.key)}" class="field license-control" data-license-used ${archived ? 'disabled' : ''}>
                 <option value="true" ${license.isUsed === true ? 'selected' : ''}>Yes</option>
                 <option value="false" ${license.isUsed !== true ? 'selected' : ''}>No</option>
               </select>
@@ -704,7 +783,11 @@
                 <dl>${fields || '<dt>Fields</dt><dd>None</dd>'}</dl>
               </details>
             </td>
-            <td data-label="Save changes"><button class="btn btn-primary" type="button" data-save-license="${escapeHtml(license.key)}">Save</button></td>
+            <td data-label="Actions">
+              ${archived
+                ? '<span class="chip chip-expired">Archived</span>'
+                : `<div class="license-actions"><button class="btn btn-primary" type="button" data-save-license="${escapeHtml(license.key)}">Save</button><button class="btn btn-plain" type="button" data-archive-license="${escapeHtml(license.key)}">Delete</button></div>`}
+            </td>
           </tr>
         `;
       }).join('');
@@ -713,6 +796,41 @@
     $('licenseSearch').addEventListener('input', renderLicenses);
     $('licenseFilter').addEventListener('change', renderLicenses);
     $('licenseTableBody').addEventListener('click', async (event) => {
+      const archiveButton = event.target.closest('[data-archive-license]');
+      if (archiveButton) {
+        const licenseKey = archiveButton.dataset.archiveLicense;
+        const license = licenses.find((entry) => entry.key === licenseKey);
+        if (!license || isArchivedLicense(license)) return;
+
+        const confirmed = await showAppConfirm(
+          `Delete license ${licenseKey}? It will be cancelled, moved to Archived records, and blocked on the next online login.`,
+          'Archive license?',
+          'Delete license'
+        );
+        if (!confirmed) return;
+
+        archiveButton.disabled = true;
+        $('licenseNotice').classList.add('hidden');
+        try {
+          await updateDoc(doc(db, 'licenses', licenseKey), {
+            status: 'cancel',
+            isUsed: license.isUsed === true,
+            archived: true,
+            archivedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          $('licenseNotice').textContent = `License ${licenseKey} was archived and cancelled.`;
+          $('licenseNotice').classList.remove('hidden');
+        } catch (err) {
+          console.error('License archive failed:', err);
+          $('licenseNotice').textContent = `Could not delete license ${licenseKey}: ${err.message || 'Permission denied'}`;
+          $('licenseNotice').classList.remove('hidden');
+        } finally {
+          if (archiveButton.isConnected) archiveButton.disabled = false;
+        }
+        return;
+      }
+
       const button = event.target.closest('[data-save-license]');
       if (!button) return;
 
@@ -723,7 +841,18 @@
 
       const status = row.querySelector('[data-license-status]').value;
       const isUsed = row.querySelector('[data-license-used]').value === 'true';
-      const restaurantName = row.querySelector('[data-license-name]').value.trim();
+      const restaurantSelection = row.querySelector('[data-license-restaurant]').value;
+      const selectedRestaurant = restaurants.find((entry) => entry.uid === restaurantSelection);
+      const restaurantName = selectedRestaurant
+        ? String(selectedRestaurant.name || 'Unnamed restaurant').trim()
+        : restaurantSelection === '__existing__'
+          ? String(license.restaurantName || '')
+          : '';
+      const restaurantUid = selectedRestaurant
+        ? selectedRestaurant.uid
+        : restaurantSelection === '__existing__'
+          ? String(license.restaurantUid || '')
+          : '';
       if (status === 'cancel' && !isCancelledLicense(license.status)) {
         const confirmed = await showAppConfirm(
           `Cancel license ${licenseKey}? The POS will block this license on the next online login.`,
@@ -738,6 +867,7 @@
       try {
         await updateDoc(doc(db, 'licenses', licenseKey), {
           restaurantName,
+          restaurantUid,
           status,
           isUsed,
           updatedAt: serverTimestamp(),
