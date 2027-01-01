@@ -47,11 +47,22 @@ service cloud.firestore {
                     && (!('status' in request.resource.data) || request.resource.data.status == 'active');
       allow update: if (
                       isAdmin()
-                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['restaurantName', 'status', 'isUsed', 'updatedAt'])
-                      && request.resource.data.restaurantName is string
-                      && request.resource.data.restaurantName.size() <= 120
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['restaurantName', 'restaurantUid', 'status', 'isUsed', 'updatedAt', 'archived', 'archivedAt'])
+                      && (!('restaurantName' in request.resource.data)
+                          || (request.resource.data.restaurantName is string
+                              && request.resource.data.restaurantName.size() <= 120))
+                      && (!('restaurantUid' in request.resource.data)
+                          || (request.resource.data.restaurantUid is string
+                              && request.resource.data.restaurantUid.size() <= 128))
                       && request.resource.data.status in ['active', 'cancel']
                       && request.resource.data.isUsed is bool
+                      && (!('archived' in request.resource.data)
+                          || (request.resource.data.archived is bool
+                              && (!request.resource.data.archived || request.resource.data.status == 'cancel')))
+                      && (!('archivedAt' in request.resource.data) || request.resource.data.archivedAt is timestamp)
+                      && (!('archived' in resource.data)
+                          || resource.data.archived != true
+                          || request.resource.data.archived == true)
                     ) || (
                       resource.data.isUsed == false
                       && (!('status' in resource.data)
