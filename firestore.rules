@@ -40,13 +40,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Licenses collection: allows clients to check key validity and mark them as used.
-    // Tiers, expiry dates, and used-status resets cannot be tampered with.
+    // Clients may consume a license once, but cannot reactivate cancelled keys.
     match /licenses/{licenseKey} {
       allow read: if true;
-      allow create: if request.resource.data.isUsed == true;
+      allow create: if request.resource.data.isUsed == true
+                    && (!('status' in request.resource.data) || request.resource.data.status == 'active');
       allow update: if resource.data.isUsed == false
+                    && (!('status' in resource.data)
+                        || (resource.data.status != 'cancel'
+                            && resource.data.status != 'cancelled'
+                            && resource.data.status != 'canceled'))
                     && request.resource.data.isUsed == true
+                    && (!('status' in request.resource.data) || request.resource.data.status == 'active')
                     && request.resource.data.tier == resource.data.tier
                     && request.resource.data.expiryDate == resource.data.expiryDate;
     }

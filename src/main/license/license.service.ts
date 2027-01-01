@@ -31,6 +31,7 @@ let initializeApp: typeof import('firebase/app')['initializeApp'];
 let initializeFirestore: typeof import('firebase/firestore')['initializeFirestore'];
 let doc: typeof import('firebase/firestore')['doc'];
 let getDoc: typeof import('firebase/firestore')['getDoc'];
+let getDocFromServer: typeof import('firebase/firestore')['getDocFromServer'];
 let setDoc: typeof import('firebase/firestore')['setDoc'];
 let updateDoc: typeof import('firebase/firestore')['updateDoc'];
 
@@ -42,6 +43,7 @@ function loadFirebase(): void {
   initializeFirestore = fsMod.initializeFirestore;
   doc = fsMod.doc;
   getDoc = fsMod.getDoc;
+  getDocFromServer = fsMod.getDocFromServer;
   setDoc = fsMod.setDoc;
   updateDoc = fsMod.updateDoc;
   firebaseLoaded = true;
@@ -77,6 +79,7 @@ async function syncLicenseWithServer(key: string): Promise<void> {
           tier: parsed.tier,
           expiryDate: expiryDateStr,
           isUsed: true,
+          status: 'active',
           updatedAt: new Date().toISOString()
         });
       }
@@ -84,6 +87,10 @@ async function syncLicenseWithServer(key: string): Promise<void> {
     }
 
     const data = snap.data();
+    if (isCancelledStatus(data.status)) {
+      throw new Error('This license key has been cancelled.');
+    }
+
     if (data.isUsed) {
       throw new Error('This license key has already been used for activation.');
     }
@@ -91,14 +98,45 @@ async function syncLicenseWithServer(key: string): Promise<void> {
     // Mark key as used on the server
     await updateDoc(docRef, {
       isUsed: true,
+      status: 'active',
       updatedAt: new Date().toISOString()
     });
   } catch (err: any) {
     logger.error('[License] Server sync failed:', err);
-    if (err?.message?.includes('already been used')) {
+    if (err?.message?.includes('already been used') || err?.message?.includes('cancelled')) {
       throw err;
     }
     throw new Error('Internet connection required. Please connect to the internet to activate your license.');
+  }
+}
+
+function isCancelledStatus(status: unknown): boolean {
+  return status === 'cancel' || status === 'cancelled' || status === 'canceled';
+}
+
+const OFFLINE_FIREBASE_ERROR_CODES = new Set([
+  'unavailable',
+  'deadline-exceeded',
+  'network-request-failed',
+]);
+
+export async function checkLicenseRevocationOnLogin(): Promise<boolean> {
+  const key = settingsRepo.get(SETTINGS_LICENSE_KEY)?.trim();
+  if (!key || !isFirebaseConfigured()) return false;
+
+  try {
+    ensureInit();
+    const snap = await getDocFromServer(doc(firestore, 'licenses', key));
+    if (!snap.exists() || !isCancelledStatus(snap.data().status)) return false;
+
+    clearLicense();
+    return true;
+  } catch (err: any) {
+    if (OFFLINE_FIREBASE_ERROR_CODES.has(err?.code)) {
+      logger.warn('[License] Skipping revocation check because Firebase is unreachable:', err);
+      return false;
+    }
+    throw err;
   }
 }
 
