@@ -50,6 +50,7 @@
     .dashboard-tabs { display: flex; gap: .25rem; }
     .dashboard-tabs .nav-link { flex: 1; justify-content: center; border: 0; background: transparent; cursor: pointer; white-space: nowrap; }
     .dashboard-tabs .nav-link[aria-selected="true"] { background: var(--fill); }
+    .admin-tab-panel:not([hidden]) { display: flex; flex-direction: column; gap: clamp(1.25rem, 3vw, 2rem); }
     .admin-tab-panel[hidden] { display: none !important; }
     @media (max-width: 900px) {
       .nav-menu .dashboard-tabs { width: 100%; }
@@ -408,8 +409,7 @@
         tab.tabIndex = selected ? 0 : -1;
         $(tab.getAttribute('aria-controls')).hidden = !selected;
       });
-      window.scrollTo(0, 0);
-      if (focus) selectedTab.focus({ preventScroll: true });
+      if (focus) selectedTab.focus();
     }
 
     dashboardTabs.forEach((tab) => {
@@ -528,7 +528,6 @@
       $('loginView').classList.add('hidden');
       $('loginView').classList.remove('flex');
       $('dashView').classList.remove('hidden');
-      window.scrollTo(0, 0);
     }
 
     // ── Authentication ──
