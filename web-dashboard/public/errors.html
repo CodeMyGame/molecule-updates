@@ -19,7 +19,7 @@
             mono: ['JetBrains Mono', 'monospace'],
           },
           colors: {
-            netflix: { red: '#E50914', dark: '#0a0a0a' }
+            netflix: { gold: '#D4A52E', dark: '#0a0a0a' }
           }
         },
       },
@@ -42,24 +42,27 @@
     ::-webkit-scrollbar-thumb:hover { background: #555; }
     #appConfirmDialog { width: min(92vw, 28rem); padding: 1.5rem; color: #fff; background: #18181b; border: 1px solid #3f3f46; border-radius: 1rem; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
     #appConfirmDialog::backdrop { background: rgba(0,0,0,.7); backdrop-filter: blur(3px); }
+    html [class~="text-netflix-gold"] { color: #f2cd72 !important; }
+    html [class~="bg-netflix-gold"] { background-color: #efc45d !important; }
+    html [class*="from-netflix-gold"] { --tw-gradient-from: #efc45d var(--tw-gradient-from-position); }
   </style>
 </head>
-<body class="antialiased min-h-screen selection:bg-netflix-red selection:text-white">
+<body class="antialiased min-h-screen selection:bg-netflix-gold selection:text-black">
 
   <!-- Initial Loading Screen -->
   <div id="initialLoader" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-netflix-dark">
-    <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-netflix-red animate-spin mb-4"></div>
+    <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-netflix-gold animate-spin mb-4"></div>
     <p class="text-zinc-500 font-medium tracking-wide">Loading Error Logs...</p>
   </div>
 
   <!-- Login View -->
   <div id="loginView" class="hidden min-h-screen flex items-center justify-center p-4 bg-netflix-dark relative overflow-hidden">
-    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-netflix-red/10 rounded-full blur-[100px] pointer-events-none"></div>
+    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-netflix-gold/10 rounded-full blur-[100px] pointer-events-none"></div>
     
     <div class="glass w-full max-w-md rounded-2xl p-8 relative z-10">
       <div class="text-center mb-8">
-        <div class="inline-flex items-center justify-center w-16 h-16 rounded-xl bg-netflix-dark border border-zinc-800 shadow-[0_0_30px_rgba(229,9,20,0.3)] mb-4">
-          <svg class="w-8 h-8 text-netflix-red" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-xl bg-netflix-dark border border-zinc-800 shadow-[0_0_30px_rgba(212,165,46,0.3)] mb-4">
+          <svg class="w-8 h-8 text-netflix-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
           </svg>
         </div>
@@ -70,14 +73,14 @@
       <form id="loginForm" class="space-y-5">
         <div>
           <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Email</label>
-          <input type="email" id="email" required class="w-full bg-zinc-900/50 border border-zinc-700/50 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-netflix-red focus:ring-1 focus:ring-netflix-red transition-colors" placeholder="name@restaurant.com">
+          <input type="email" id="email" required class="w-full bg-zinc-900/50 border border-zinc-700/50 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-netflix-gold focus:ring-1 focus:ring-netflix-gold transition-colors" placeholder="name@restaurant.com">
         </div>
         <div>
           <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Password</label>
-          <input type="password" id="password" required class="w-full bg-zinc-900/50 border border-zinc-700/50 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-netflix-red focus:ring-1 focus:ring-netflix-red transition-colors" placeholder="••••••••">
+          <input type="password" id="password" required class="w-full bg-zinc-900/50 border border-zinc-700/50 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-netflix-gold focus:ring-1 focus:ring-netflix-gold transition-colors" placeholder="••••••••">
         </div>
-        <div id="loginError" class="hidden text-netflix-red text-sm font-medium text-center bg-red-950/30 py-2 rounded border border-red-900/50"></div>
-        <button type="submit" id="loginBtn" class="w-full bg-gradient-to-r from-red-700 to-netflix-red hover:from-red-600 hover:to-red-500 text-white font-bold py-3 rounded-lg transition-all shadow-[0_0_20px_rgba(229,9,20,0.4)]">Sign in</button>
+        <div id="loginError" class="hidden text-red-400 text-sm font-medium text-center bg-red-950/30 py-2 rounded border border-red-900/50"></div>
+        <button type="submit" id="loginBtn" class="w-full bg-gradient-to-r from-amber-600 to-netflix-gold hover:from-amber-500 hover:to-amber-400 text-black font-bold py-3 rounded-lg transition-all shadow-[0_0_20px_rgba(212,165,46,0.3)]">Sign in</button>
       </form>
     </div>
   </div>
@@ -93,7 +96,7 @@
           <a href="/" class="p-2 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white transition" title="Back to Dashboard">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
           </a>
-          <div class="w-8 h-8 rounded bg-gradient-to-br from-red-600 to-netflix-red flex items-center justify-center shadow-[0_0_15px_rgba(229,9,20,0.5)]">
+          <div class="w-8 h-8 rounded bg-gradient-to-br from-amber-600 to-netflix-gold flex items-center justify-center shadow-[0_0_15px_rgba(212,165,46,0.4)]">
             <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
             </svg>
@@ -114,7 +117,7 @@
           <button id="refreshBtn" class="p-2 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white transition" title="Refresh">
             <svg id="refreshIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           </button>
-          <button id="signOutBtn" class="p-2 rounded-lg text-zinc-400 hover:bg-red-950/50 hover:text-netflix-red transition" title="Sign Out">
+          <button id="signOutBtn" class="p-2 rounded-lg text-zinc-400 hover:bg-red-950/50 hover:text-red-400 transition" title="Sign Out">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
           </button>
         </div>
@@ -132,7 +135,7 @@
           <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Date:</span>
           <button id="btnToday" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800 text-white border border-zinc-700 transition">Today</button>
           <button id="btnYesterday" class="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition">Yesterday</button>
-          <input type="date" id="dateInput" class="bg-zinc-900 border border-zinc-700/60 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-netflix-red">
+          <input type="date" id="dateInput" class="bg-zinc-900 border border-zinc-700/60 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-netflix-gold">
         </div>
 
         <div class="flex items-center gap-3">
@@ -187,7 +190,7 @@
         <!-- Search Input -->
         <div class="relative w-full sm:w-96">
           <svg class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input type="text" id="searchInput" placeholder="Search error messages or stack traces..." class="w-full bg-zinc-900/70 border border-zinc-700/50 rounded-xl pl-10 pr-4 py-2 text-xs text-white focus:outline-none focus:border-netflix-red placeholder:text-zinc-600">
+          <input type="text" id="searchInput" placeholder="Search error messages or stack traces..." class="w-full bg-zinc-900/70 border border-zinc-700/50 rounded-xl pl-10 pr-4 py-2 text-xs text-white focus:outline-none focus:border-netflix-gold placeholder:text-zinc-600">
         </div>
 
         <!-- Source Tabs -->
