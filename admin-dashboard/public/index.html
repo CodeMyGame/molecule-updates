@@ -42,7 +42,28 @@
     .license-details dt { color: var(--text-secondary); }
     .license-details dd { margin: 0; }
     .license-notice { margin: .75rem 0; }
-    @media (max-width: 700px) { .license-toolbar { align-items: stretch; flex-direction: column; } }
+    .license-expiry { display: inline-flex; flex-direction: column; gap: .15rem; }
+    .license-expiry small { font-size: 11px; }
+    .license-expiry-expired { color: var(--red); font-weight: 600; }
+    .license-expiry-expiring { color: var(--amber); font-weight: 600; }
+    @media (max-width: 700px) {
+      .license-toolbar { align-items: stretch; flex-direction: column; }
+      .license-toolbar .search { flex: 0 0 auto; width: 100%; }
+      .license-toolbar .select-wrap { width: 100%; justify-content: space-between; }
+      .license-toolbar .select-wrap select { flex: 1; }
+      .license-table-wrap { overflow: visible; background: transparent; }
+      .license-table { min-width: 0; display: block; }
+      .license-table thead { display: none; }
+      .license-table tbody { display: grid; gap: .75rem; }
+      .license-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .75rem; padding: .9rem; border: 1px solid var(--glass-hairline); border-radius: var(--radius-lg); background: var(--glass-bg); }
+      .license-table td { display: flex; flex-direction: column; gap: .3rem; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+      .license-table td::before { content: attr(data-label); color: var(--text-secondary); font-size: 11px; font-weight: 600; }
+      .license-table td:nth-child(1), .license-table td:nth-child(2), .license-table td:nth-child(7), .license-table td:nth-child(8), .license-table td:nth-child(9) { grid-column: 1 / -1; }
+      .license-table td[colspan] { grid-column: 1 / -1; }
+      .license-control { min-width: 0; }
+      .license-table td:last-child::before { content: none; }
+      .license-table td:last-child .btn { align-self: flex-start; }
+    }
   </style>
 </head>
 <body class="lg">
@@ -640,6 +661,7 @@
             ? 'Cancelled'
             : String(license.status);
         const updatedAt = getRestaurantUpdatedAt(license.updatedAt);
+        const expiryInfo = getLicenseExpiryInfo(license.expiryDate);
         const fields = Object.entries(license)
           .filter(([name]) => name !== 'key')
           .sort(([a], [b]) => a.localeCompare(b))
@@ -648,14 +670,19 @@
 
         return `
           <tr data-license-row="${escapeHtml(license.key)}">
-            <td><code>${escapeHtml(license.key)}</code></td>
-            <td>
+            <td data-label="License key"><code>${escapeHtml(license.key)}</code></td>
+            <td data-label="Restaurant name">
               <label class="sr-only" for="license-name-${escapeHtml(license.key)}">Restaurant name for ${escapeHtml(license.key)}</label>
               <input id="license-name-${escapeHtml(license.key)}" class="field license-control" data-license-name maxlength="120" value="${escapeHtml(license.restaurantName || '')}" placeholder="Add restaurant name">
             </td>
-            <td>${escapeHtml(license.tier ?? 'Not set')}</td>
-            <td>${escapeHtml(license.expiryDate ? formatExpiryDate(license.expiryDate) : 'Not set')}</td>
-            <td>
+            <td data-label="Tier">${escapeHtml(license.tier ?? 'Not set')}</td>
+            <td data-label="Expiry">
+              <span class="license-expiry ${expiryInfo ? `license-expiry-${expiryInfo.tone}` : ''}">
+                ${escapeHtml(license.expiryDate ? formatExpiryDate(license.expiryDate) : 'Not set')}
+                ${expiryInfo ? `<small>${escapeHtml(expiryInfo.label)}</small>` : ''}
+              </span>
+            </td>
+            <td data-label="Status">
               <label class="sr-only" for="license-status-${escapeHtml(license.key)}">Status for ${escapeHtml(license.key)}</label>
               <select id="license-status-${escapeHtml(license.key)}" class="field license-control" data-license-status>
                 <option value="active" ${statusValue === 'active' ? 'selected' : ''}>Active</option>
@@ -663,21 +690,21 @@
               </select>
               ${license.status == null ? '<small>Currently treated as active</small>' : `<small>${escapeHtml(statusLabel)}</small>`}
             </td>
-            <td>
+            <td data-label="Activated (isUsed)">
               <label class="sr-only" for="license-used-${escapeHtml(license.key)}">Activated (isUsed) for ${escapeHtml(license.key)}</label>
               <select id="license-used-${escapeHtml(license.key)}" class="field license-control" data-license-used>
                 <option value="true" ${license.isUsed === true ? 'selected' : ''}>Yes</option>
                 <option value="false" ${license.isUsed !== true ? 'selected' : ''}>No</option>
               </select>
             </td>
-            <td>${escapeHtml(updatedAt ? updatedAt.toLocaleString('en-IN') : formatLicenseValue(license.updatedAt))}</td>
-            <td>
+            <td data-label="Updated">${escapeHtml(updatedAt ? updatedAt.toLocaleString('en-IN') : formatLicenseValue(license.updatedAt))}</td>
+            <td data-label="All stored fields">
               <details class="license-details">
                 <summary>View fields</summary>
                 <dl>${fields || '<dt>Fields</dt><dd>None</dd>'}</dl>
               </details>
             </td>
-            <td><button class="btn btn-primary" type="button" data-save-license="${escapeHtml(license.key)}">Save</button></td>
+            <td data-label="Save changes"><button class="btn btn-primary" type="button" data-save-license="${escapeHtml(license.key)}">Save</button></td>
           </tr>
         `;
       }).join('');
@@ -991,6 +1018,38 @@
       // Plain YYYY-MM-DD is a calendar date: format in UTC so it never shifts a day.
       if (/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr))) opts.timeZone = 'UTC';
       return exp.toLocaleDateString('en-IN', opts);
+    }
+
+    function getLicenseExpiryInfo(dateStr) {
+      if (!dateStr) return null;
+      const value = String(dateStr);
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? new Date(`${value}T00:00:00Z`)
+        : new Date(value);
+      if (Number.isNaN(date.getTime())) return null;
+
+      const now = new Date();
+      const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      const expiryUtc = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+      const daysRemaining = Math.round((expiryUtc - todayUtc) / (24 * 60 * 60 * 1000));
+      if (daysRemaining < 0) {
+        const daysExpired = Math.abs(daysRemaining);
+        return {
+          tone: 'expired',
+          label: daysExpired === 1 ? 'Expired yesterday' : `Expired ${daysExpired} days ago`,
+        };
+      }
+      if (daysRemaining <= 15) {
+        return {
+          tone: 'expiring',
+          label: daysRemaining === 0
+            ? 'Expires today'
+            : daysRemaining === 1
+              ? 'Expires tomorrow'
+              : `Expires in ${daysRemaining} days`,
+        };
+      }
+      return null;
     }
 
     function relativeDays(diffDays) {
