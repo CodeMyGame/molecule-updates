@@ -260,7 +260,7 @@ export function seedDatabase(db: Database.Database): void {
   const seed = db.transaction(() => {
     db.prepare(`
       INSERT INTO restaurant (id, name, address, phone)
-      VALUES (1, '9tiz Cafe', '123 Main Street', '8955099299')
+      VALUES (1, 'Molecule Cafe', '', '')
     `).run();
 
     const insertRole = db.prepare('INSERT INTO roles (name, permissions) VALUES (?, ?)');
@@ -381,8 +381,8 @@ export function seedDatabase(db: Database.Database): void {
     insertSetting.run('print_mode', 'raster', 'billing');
     insertSetting.run('paper_width', '58mm', 'billing');
     insertSetting.run('kot_item_style', 'qty_x_name', 'billing');
-    insertSetting.run('bill_font_size', 'small', 'billing');
-    insertSetting.run('kot_font_size', 'small', 'billing');
+    insertSetting.run('bill_font_size', 'medium', 'billing');
+    insertSetting.run('kot_font_size', 'medium', 'billing');
     insertSetting.run('bill_center_print', 'true', 'billing');
     insertSetting.run('auto_print_without_preview', 'false', 'billing');
     insertSetting.run('kot_count_mode', 'daily', 'billing');

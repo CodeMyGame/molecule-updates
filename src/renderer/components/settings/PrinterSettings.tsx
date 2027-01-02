@@ -167,8 +167,8 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
   const billLayout = mergeLayout(settings.bill_layout, BILL_FIELD_DEFS);
   const kotLayout = mergeLayout(settings.kot_layout, KOT_FIELD_DEFS);
 
-  const billW = computePrintLineWidth(paperWidth, printMode, settings.bill_font_size ?? 'small', true);
-  const kotW = computePrintLineWidth(paperWidth, printMode, settings.kot_font_size ?? 'small', true);
+  const billW = computePrintLineWidth(paperWidth, printMode, settings.bill_font_size ?? 'medium', true);
+  const kotW = computePrintLineWidth(paperWidth, printMode, settings.kot_font_size ?? 'medium', true);
 
   const billLabels: Record<string, string> = {
     phone: t('bill.tel', 'Tel:'),
@@ -213,8 +213,8 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
     kotW
   );
 
-  const billFontPx = 7 * fontScale(settings.bill_font_size ?? 'small');
-  const kotFontPx = 7 * fontScale(settings.kot_font_size ?? 'small');
+  const billFontPx = 7 * fontScale(settings.bill_font_size ?? 'medium');
+  const kotFontPx = 7 * fontScale(settings.kot_font_size ?? 'medium');
 
   const qrStylePreviewSvgs = useMemo(
     () =>
@@ -968,7 +968,7 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
                         { key: 'medium', label: t('settingsPage.fontSize.medium', 'Medium'), scale: '2x H' },
                         { key: 'large', label: t('settingsPage.fontSize.large', 'Large'), scale: '2x' },
                       ].map((s) => {
-                        const isSelected = (settings.bill_font_size ?? 'small') === s.key;
+                        const isSelected = (settings.bill_font_size ?? 'medium') === s.key;
                         return (
                           <button
                             key={s.key}
@@ -1000,7 +1000,7 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({
                         { key: 'medium', label: t('settingsPage.fontSize.medium', 'Medium'), scale: '2x H' },
                         { key: 'large', label: t('settingsPage.fontSize.large', 'Large'), scale: '2x' },
                       ].map((s) => {
-                        const isSelected = (settings.kot_font_size ?? 'small') === s.key;
+                        const isSelected = (settings.kot_font_size ?? 'medium') === s.key;
                         return (
                           <button
                             key={s.key}

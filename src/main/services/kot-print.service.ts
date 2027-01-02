@@ -295,7 +295,7 @@ export async function printKotReceipt(
 ): Promise<void> {
   const savedPrinterName = resolveKotPrinter(data.station);
   const style = (settingsRepo.get('kot_item_style') ?? 'name_qty') as ItemStyle;
-  const fontSize = (settingsRepo.get('kot_font_size') ?? 'small') as FontSize;
+  const fontSize = (settingsRepo.get('kot_font_size') ?? 'medium') as FontSize;
   const printMode = normalizePrintMode(settingsRepo.get('print_mode'));
 
   if (printMode === 'raster') {
