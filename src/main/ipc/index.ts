@@ -684,7 +684,7 @@ export function registerAllHandlers(): void {
       @page{margin:0;}
       body{margin:0px;padding:2px 0 20px;${centerPrint ? 'display:flex;justify-content:center;' : ''}}
       .bill-wrapper{display:inline-block;}
-      .receipt{font-family:'Menlo','Consolas','Monaco','Liberation Mono',monospace;font-size:${({ small: '12px', medium: '16px', large: '20px' } as Record<string, string>)[settingsRepo.get('bill_font_size') ?? 'small'] ?? '12px'};line-height:1.6;font-weight:600;}
+      .receipt{font-family:'Menlo','Consolas','Monaco','Liberation Mono',monospace;font-size:${({ small: '12px', medium: '16px', large: '20px' } as Record<string, string>)[settingsRepo.get('bill_font_size') ?? 'medium'] ?? '16px'};line-height:1.6;font-weight:600;}
     </style></head><body><div class="bill-wrapper">${logoHtml}<div class="receipt">${bodyReceipt}</div>${appendedQr}</div></body></html>`;
 
     // Write the HTML to a temp file and load it with loadFile instead of a

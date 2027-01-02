@@ -36,6 +36,7 @@ import { addOrdersStatusCreatedIndex } from './db/migrations/030_add_orders_stat
 import { addCustomersNameIndex } from './db/migrations/031_add_customers_name_index';
 import { addMenuItemStock } from './db/migrations/032_add_menu_item_stock';
 import { addTableSortOrder } from './db/migrations/033_add_table_sort_order';
+import { defaultMediumBillAndKotFonts } from './db/migrations/034_default_medium_bill_and_kot_fonts';
 import { seedDatabase } from './db/seed';
 import { registerAllHandlers } from './ipc/index';
 import { logger } from './utils/logger';
@@ -168,6 +169,7 @@ function initializeDatabase(): void {
       addCustomersNameIndex,
       addMenuItemStock,
       addTableSortOrder,
+      defaultMediumBillAndKotFonts,
     ]);
 
     // Seed default data

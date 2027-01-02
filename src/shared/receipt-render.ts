@@ -478,11 +478,11 @@ export function renderKotText(model: KotModel, layout: ReceiptLayout, width: num
 
 export function buildSampleBillModel(labels: Record<string, string>, itemStyle: ReceiptItemStyle): BillModel {
   return {
-    name: 'My Restaurant',
-    address: '123 Main Street, City',
-    phone: '90000 00000',
-    gstin: '22ABCDE1234F1Z5',
-    fssai: '12345678901234',
+    name: 'Molecule Cafe',
+    address: '',
+    phone: '',
+    gstin: '',
+    fssai: '',
     orderNo: '001',
     date: '17/05/26 12:00 PM',
     type: 'Dine In',
